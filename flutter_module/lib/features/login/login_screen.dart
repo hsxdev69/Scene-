@@ -129,20 +129,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 obscureText: true,
               ),
               const SizedBox(height: 24),
-              SizedBox(
-                width: double.infinity,
-                child: PrimaryButton(
-                  label: _createAccount ? 'Create account' : 'Sign In',
-                  onPressed: _submit,
-                ),
+              PrimaryButton(
+                label: _createAccount ? 'Create account' : 'Sign In',
+                onPressed: _submit,
               ),
               const SizedBox(height: 12),
-              SizedBox(
-                width: double.infinity,
-                child: SceneOutlineButton(
-                  label: 'Continue as guest',
-                  onPressed: _continueAsGuest,
-                ),
+              SceneOutlineButton(
+                label: 'Continue as guest',
+                onPressed: _continueAsGuest,
               ),
               const SizedBox(height: 20),
               Center(
@@ -215,21 +209,21 @@ class _AuthField extends StatelessWidget {
           style: TextStyle(color: scene.ink, fontSize: 15),
           decoration: InputDecoration(
             hintText: hint,
-            hintStyle: TextStyle(color: scene.inkMuted.withOpacity(0.7)),
+            hintStyle: TextStyle(color: scene.inkMuted.withValues(alpha: 0.7)),
             filled: true,
             fillColor: scene.paperRaised,
             contentPadding:
                 const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
             border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(SceneDimens.radiusMd),
+              borderRadius: BorderRadius.circular(SceneDimens.radiusInput),
               borderSide: BorderSide(color: scene.hairline),
             ),
             enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(SceneDimens.radiusMd),
+              borderRadius: BorderRadius.circular(SceneDimens.radiusInput),
               borderSide: BorderSide(color: scene.hairline),
             ),
             focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(SceneDimens.radiusMd),
+              borderRadius: BorderRadius.circular(SceneDimens.radiusInput),
               borderSide: BorderSide(color: scene.cinemaRed, width: 1.5),
             ),
           ),

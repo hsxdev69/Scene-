@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/theme/scene_tokens.dart';
+import '../../data/bridge/scene_bridge.g.dart';
 import '../../data/catalogue/catalogue_repository.dart';
 import '../../shared/widgets/scene_components.dart';
 import '../../shared/widgets/scene_poster.dart';
@@ -130,13 +131,13 @@ class _BrowseScreenState extends ConsumerState<BrowseScreen> {
     final seen = <String>{};
     final out = <MediaItem>[];
     for (final s in _sections) {
-      if (s.title.toLowerCase().contains(lower)) {
+      if (s.name.toLowerCase().contains(lower)) {
         for (final item in s.items) {
           if (seen.add(item.id)) out.add(item);
         }
       }
       for (final item in s.items) {
-        if ((item.type ?? '').toLowerCase().contains(lower) ||
+        if (item.type.name.toLowerCase().contains(lower) ||
             item.title.toLowerCase().contains(lower)) {
           if (seen.add(item.id)) out.add(item);
         }
@@ -162,6 +163,18 @@ class _BrowseScreenState extends ConsumerState<BrowseScreen> {
         builder: (_) => DetailScreen(item: item),
       ),
     );
+  }
+
+  void _toggleSaved(MediaItem item) {
+    ref.read(myListProvider.notifier).update((map) {
+      final next = Map<String, MediaItem>.from(map);
+      if (next.containsKey(item.id)) {
+        next.remove(item.id);
+      } else {
+        next[item.id] = item;
+      }
+      return next;
+    });
   }
 
   @override
@@ -243,8 +256,7 @@ class _BrowseScreenState extends ConsumerState<BrowseScreen> {
                         child: AbsorbPointer(
                           child: SceneSearchBar(
                             controller: TextEditingController(),
-                            hintText: 'Search movies, series, directors…',
-                            readOnly: true,
+                            hint: 'Search movies, series, directors…',
                           ),
                         ),
                       ),
@@ -273,7 +285,7 @@ class _BrowseScreenState extends ConsumerState<BrowseScreen> {
               ),
               const SliverToBoxAdapter(
                 child: Padding(
-                  padding: EdgeInsets.fromLTRB(20, 18, 20, 10),
+                  padding: EdgeInsets.only(top: 18, bottom: 10),
                   child: SectionHeader(title: 'Browse by Mood'),
                 ),
               ),
@@ -297,12 +309,12 @@ class _BrowseScreenState extends ConsumerState<BrowseScreen> {
               ),
               SliverToBoxAdapter(
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 22, 20, 12),
+                  padding: const EdgeInsets.only(top: 22, bottom: 12),
                   child: SectionHeader(
                     title: _selectedGenre == 'All'
                         ? 'Curated Catalogue'
                         : '$_selectedGenre Picks',
-                    trailing: '${displayItems.length} titles',
+                    subtitle: '${displayItems.length} titles',
                   ),
                 ),
               ),
@@ -318,7 +330,11 @@ class _BrowseScreenState extends ConsumerState<BrowseScreen> {
                       childAspectRatio: 0.56,
                     ),
                     delegate: SliverChildBuilderDelegate(
-                      (_, __) => const SkeletonBox(radius: SceneDimens.radiusMd),
+                      (_, __) => const SkeletonBox(
+                        width: double.infinity,
+                        height: double.infinity,
+                        radius: SceneDimens.radiusPoster,
+                      ),
                       childCount: 9,
                     ),
                   ),
@@ -366,12 +382,9 @@ class _BrowseScreenState extends ConsumerState<BrowseScreen> {
                         final saved = myList.containsKey(item.id);
                         return PosterCard(
                           item: item,
-                          width: double.infinity,
                           isSaved: saved,
                           onTap: () => _openDetail(item),
-                          onToggleSave: () => ref
-                              .read(myListProvider.notifier)
-                              .toggle(item),
+                          onToggleSave: () => _toggleSaved(item),
                         );
                       },
                       childCount: displayItems.length,
@@ -412,16 +425,16 @@ class _MoodCard extends StatelessWidget {
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        borderRadius: BorderRadius.circular(SceneDimens.radiusMd),
+        borderRadius: BorderRadius.circular(SceneDimens.radiusCard),
         onTap: onTap,
         child: Ink(
           width: 176,
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
             color: scene.paperRaised,
-            borderRadius: BorderRadius.circular(SceneDimens.radiusMd),
+            borderRadius: BorderRadius.circular(SceneDimens.radiusCard),
             border: Border.all(color: scene.hairline),
-            boxShadow: SceneDimens.warmShadow,
+            boxShadow: const [SceneDimens.warmShadow],
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,

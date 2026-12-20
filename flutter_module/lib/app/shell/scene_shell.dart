@@ -38,6 +38,21 @@ class _SceneShellState extends ConsumerState<SceneShell> {
     setState(() => _index = idx);
   }
 
+  void _openLogSheet() {
+    final scene = context.scene;
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: scene.paperRaised,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(SceneDimens.radiusSheetTop),
+        ),
+      ),
+      builder: (_) => const LogSheet(),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final scene = context.scene;
@@ -80,7 +95,7 @@ class _SceneShellState extends ConsumerState<SceneShell> {
                       elevation: 3,
                       child: InkWell(
                         customBorder: const CircleBorder(),
-                        onTap: () => showLogSheet(context),
+                        onTap: _openLogSheet,
                         child: const SizedBox(
                           width: 44,
                           height: 44,

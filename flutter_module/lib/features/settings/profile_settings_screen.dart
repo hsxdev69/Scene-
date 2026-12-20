@@ -59,7 +59,7 @@ class ProfileSettingsScreen extends ConsumerWidget {
             onPressed: () {
               final nextName = nameCtrl.text.trim();
               final nextEmail = emailCtrl.text.trim();
-              ref.read(userProfileProvider.notifier).state = profile.copyWith(
+              ref.read(userProfileProvider.notifier).state = UserProfile(
                 name: nextName.isNotEmpty ? nextName : profile.name,
                 email: nextEmail.isNotEmpty ? nextEmail : profile.email,
                 isGuest: false,
@@ -80,7 +80,9 @@ class ProfileSettingsScreen extends ConsumerWidget {
       context: context,
       backgroundColor: scene.paperRaised,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(SceneDimens.radiusSheetTop),
+        ),
       ),
       builder: (ctx) => Padding(
         padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
@@ -143,7 +145,9 @@ class ProfileSettingsScreen extends ConsumerWidget {
       context: context,
       backgroundColor: scene.paperRaised,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(SceneDimens.radiusSheetTop),
+        ),
       ),
       builder: (ctx) => Padding(
         padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
@@ -191,6 +195,9 @@ class ProfileSettingsScreen extends ConsumerWidget {
     final subtitles = ref.watch(subtitlePrefProvider);
     final notifications = ref.watch(notificationsEnabledProvider);
 
+    final initial =
+        profile.name.trim().isNotEmpty ? profile.name.trim()[0].toUpperCase() : 'S';
+
     return Scaffold(
       backgroundColor: scene.paper,
       body: SafeArea(
@@ -225,9 +232,9 @@ class ProfileSettingsScreen extends ConsumerWidget {
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
                 color: scene.paperRaised,
-                borderRadius: BorderRadius.circular(SceneDimens.radiusMd),
+                borderRadius: BorderRadius.circular(SceneDimens.radiusCard),
                 border: Border.all(color: scene.hairline),
-                boxShadow: SceneDimens.warmShadow,
+                boxShadow: const [SceneDimens.warmShadow],
               ),
               child: Row(
                 children: <Widget>[
@@ -240,7 +247,7 @@ class ProfileSettingsScreen extends ConsumerWidget {
                     ),
                     alignment: Alignment.center,
                     child: Text(
-                      profile.initial,
+                      initial,
                       style: const TextStyle(
                         fontFamily: 'serif',
                         fontSize: 24,
@@ -293,7 +300,7 @@ class ProfileSettingsScreen extends ConsumerWidget {
             ),
             const SizedBox(height: 14),
             InkWell(
-              borderRadius: BorderRadius.circular(SceneDimens.radiusMd),
+              borderRadius: BorderRadius.circular(SceneDimens.radiusCard),
               onTap: () {
                 Navigator.of(context).push(
                   MaterialPageRoute<void>(
@@ -306,9 +313,9 @@ class ProfileSettingsScreen extends ConsumerWidget {
                     const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
                 decoration: BoxDecoration(
                   color: scene.paperRaised,
-                  borderRadius: BorderRadius.circular(SceneDimens.radiusMd),
+                  borderRadius: BorderRadius.circular(SceneDimens.radiusCard),
                   border: Border.all(color: scene.hairline),
-                  boxShadow: SceneDimens.warmShadow,
+                  boxShadow: const [SceneDimens.warmShadow],
                 ),
                 child: Row(
                   children: <Widget>[
@@ -321,30 +328,37 @@ class ProfileSettingsScreen extends ConsumerWidget {
               ),
             ),
             const SizedBox(height: 22),
-            const SectionHeader(title: 'Settings'),
+            Text(
+              'Settings',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
             const SizedBox(height: 10),
             Container(
               decoration: BoxDecoration(
                 color: scene.paperRaised,
-                borderRadius: BorderRadius.circular(SceneDimens.radiusMd),
+                borderRadius: BorderRadius.circular(SceneDimens.radiusCard),
                 border: Border.all(color: scene.hairline),
-                boxShadow: SceneDimens.warmShadow,
+                boxShadow: const [SceneDimens.warmShadow],
               ),
               child: Column(
                 children: <Widget>[
                   SettingsRow(
                     icon: Icons.palette_outlined,
+                    iconBg: scene.paper,
+                    iconColor: scene.cinemaRed,
                     title: 'Appearance',
-                    trailingText: appearance == SceneAppearance.cream
+                    subtitle: appearance == SceneAppearance.cream
                         ? 'Cream Paper'
                         : 'Dark Teal',
                     onTap: () => _pickAppearance(context, ref),
                   ),
-                  Divider(height: 1, indent: 52, color: scene.hairline),
+                  Divider(height: 1, indent: 66, color: scene.hairline),
                   SettingsRow(
                     icon: Icons.high_quality_outlined,
+                    iconBg: scene.paper,
+                    iconColor: scene.ink,
                     title: 'Playback quality',
-                    trailingText: quality,
+                    subtitle: quality,
                     onTap: () => _pickOption(
                       context,
                       title: 'Playback quality',
@@ -354,11 +368,13 @@ class ProfileSettingsScreen extends ConsumerWidget {
                           ref.read(playbackQualityProvider.notifier).state = v,
                     ),
                   ),
-                  Divider(height: 1, indent: 52, color: scene.hairline),
+                  Divider(height: 1, indent: 66, color: scene.hairline),
                   SettingsRow(
                     icon: Icons.subtitles_outlined,
+                    iconBg: scene.paper,
+                    iconColor: scene.ink,
                     title: 'Subtitles',
-                    trailingText: subtitles,
+                    subtitle: subtitles,
                     onTap: () => _pickOption(
                       context,
                       title: 'Subtitles',
@@ -368,23 +384,27 @@ class ProfileSettingsScreen extends ConsumerWidget {
                           ref.read(subtitlePrefProvider.notifier).state = v,
                     ),
                   ),
-                  Divider(height: 1, indent: 52, color: scene.hairline),
+                  Divider(height: 1, indent: 66, color: scene.hairline),
                   SettingsRow(
                     icon: Icons.notifications_none_rounded,
+                    iconBg: scene.paper,
+                    iconColor: scene.ink,
                     title: 'Notifications',
-                    trailingWidget: Switch.adaptive(
+                    trailing: Switch.adaptive(
                       value: notifications,
-                      activeColor: scene.cinemaRed,
+                      activeTrackColor: scene.cinemaRed,
                       onChanged: (v) => ref
                           .read(notificationsEnabledProvider.notifier)
                           .state = v,
                     ),
                   ),
-                  Divider(height: 1, indent: 52, color: scene.hairline),
+                  Divider(height: 1, indent: 66, color: scene.hairline),
                   SettingsRow(
                     icon: Icons.cleaning_services_outlined,
+                    iconBg: scene.paper,
+                    iconColor: scene.ink,
                     title: 'Storage & cache',
-                    trailingText: 'Clear',
+                    subtitle: 'Clear image cache',
                     onTap: () {
                       PaintingBinding.instance.imageCache.clear();
                       ScaffoldMessenger.of(context).showSnackBar(
@@ -392,11 +412,13 @@ class ProfileSettingsScreen extends ConsumerWidget {
                       );
                     },
                   ),
-                  Divider(height: 1, indent: 52, color: scene.hairline),
+                  Divider(height: 1, indent: 66, color: scene.hairline),
                   SettingsRow(
                     icon: Icons.info_outline_rounded,
+                    iconBg: scene.paper,
+                    iconColor: scene.ink,
                     title: 'About SCENE',
-                    trailingText: 'v2.0',
+                    subtitle: 'v2.0',
                     onTap: () {
                       showAboutDialog(
                         context: context,
@@ -408,11 +430,15 @@ class ProfileSettingsScreen extends ConsumerWidget {
                       );
                     },
                   ),
-                  Divider(height: 1, indent: 52, color: scene.hairline),
+                  Divider(height: 1, indent: 66, color: scene.hairline),
                   SettingsRow(
                     icon: Icons.logout_rounded,
+                    iconBg: scene.paper,
+                    iconColor:
+                        profile.isGuest ? scene.ink : scene.cinemaRed,
                     title: profile.isGuest ? 'Sign in' : 'Sign out',
-                    isDestructive: !profile.isGuest,
+                    titleColor:
+                        profile.isGuest ? scene.ink : scene.cinemaRed,
                     onTap: () {
                       Navigator.of(context).push(
                         MaterialPageRoute<void>(
@@ -484,13 +510,13 @@ class _AppearanceOption extends StatelessWidget {
   Widget build(BuildContext context) {
     final scene = context.scene;
     return InkWell(
-      borderRadius: BorderRadius.circular(SceneDimens.radiusMd),
+      borderRadius: BorderRadius.circular(SceneDimens.radiusCard),
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
           color: scene.paper,
-          borderRadius: BorderRadius.circular(SceneDimens.radiusMd),
+          borderRadius: BorderRadius.circular(SceneDimens.radiusCard),
           border: Border.all(
             color: selected ? scene.cinemaRed : scene.hairline,
             width: selected ? 1.5 : 1,

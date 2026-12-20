@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/theme/scene_tokens.dart';
+import '../../data/bridge/scene_bridge.g.dart';
 import '../../data/catalogue/catalogue_repository.dart';
 import '../../shared/widgets/scene_components.dart';
 import '../../shared/widgets/scene_poster.dart';
@@ -75,7 +76,12 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       _searching = true;
       _hasSearched = true;
     });
-    ref.read(searchHistoryProvider.notifier).add(trimmed);
+    ref.read(searchHistoryProvider.notifier).update((list) {
+      return <String>[
+        trimmed,
+        ...list.where((e) => e.toLowerCase() != trimmed.toLowerCase()),
+      ].take(10).toList();
+    });
     try {
       final items =
           await ref.read(catalogueRepositoryProvider).search(trimmed);
@@ -96,11 +102,10 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   List<MediaItem> _filteredResults() {
     if (_filter == 'All') return _results;
     return _results.where((item) {
-      final t = (item.type ?? '').toLowerCase();
       if (_filter == 'Movies') {
-        return t.contains('movie') || t.isEmpty;
+        return item.type == MediaType.movie || item.type == MediaType.other;
       }
-      return t.contains('tv') || t.contains('series') || t.contains('anime');
+      return item.type == MediaType.tv || item.type == MediaType.anime;
     }).toList();
   }
 
@@ -124,7 +129,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                     child: SceneSearchBar(
                       controller: _controller,
                       autofocus: canPop,
-                      hintText: 'Search movies, series, cast…',
+                      hint: 'Search movies, series, cast…',
                       onChanged: _onChanged,
                       onSubmitted: _runSearch,
                       onClear: () {
@@ -174,14 +179,15 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                       itemCount: 6,
                       separatorBuilder: (_, __) => const SizedBox(height: 12),
                       itemBuilder: (_, __) => const SkeletonBox(
+                        width: double.infinity,
                         height: 84,
-                        radius: SceneDimens.radiusMd,
+                        radius: SceneDimens.radiusCard,
                       ),
                     )
                   : _hasSearched
                       ? filtered.isEmpty
-                          ? Padding(
-                              padding: const EdgeInsets.all(20),
+                          ? const Padding(
+                              padding: EdgeInsets.all(20),
                               child: SceneEmptyState(
                                 icon: Icons.search_off_rounded,
                                 title: 'No matches found',
@@ -196,10 +202,14 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                                   Divider(color: scene.hairline, height: 18),
                               itemBuilder: (_, i) {
                                 final item = filtered[i];
-                                final meta = buildMetaTokens(item).join(' • ');
+                                final meta = buildMetaTokens(
+                                  year: item.year,
+                                  type: item.type,
+                                  score: item.score,
+                                ).join(' • ');
                                 return InkWell(
                                   borderRadius: BorderRadius.circular(
-                                      SceneDimens.radiusSm),
+                                      SceneDimens.radiusPoster),
                                   onTap: () {
                                     Navigator.of(context).push(
                                       MaterialPageRoute<void>(
@@ -212,12 +222,13 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                                         const EdgeInsets.symmetric(vertical: 4),
                                     child: Row(
                                       children: <Widget>[
-                                        ScenePoster(
-                                          title: item.title,
-                                          posterUrl: item.posterUrl,
+                                        SizedBox(
                                           width: 48,
                                           height: 72,
-                                          borderRadius: SceneDimens.radiusSm,
+                                          child: ScenePoster(
+                                            item: item,
+                                            borderRadius: 8,
+                                          ),
                                         ),
                                         const SizedBox(width: 14),
                                         Expanded(
@@ -238,9 +249,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                                               ),
                                               const SizedBox(height: 4),
                                               Text(
-                                                meta.isNotEmpty
-                                                    ? meta
-                                                    : (item.type ?? 'Film'),
+                                                meta.isNotEmpty ? meta : 'Film',
                                                 maxLines: 1,
                                                 overflow: TextOverflow.ellipsis,
                                                 style: TextStyle(
@@ -262,87 +271,117 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                               },
                             )
                       : ListView(
-                          padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+                          padding: const EdgeInsets.fromLTRB(0, 12, 0, 28),
                           children: <Widget>[
                             if (history.isNotEmpty) ...<Widget>[
-                              SectionHeader(
-                                title: 'Recent searches',
-                                trailing: 'Clear all',
-                                onTrailingTap: () => ref
-                                    .read(searchHistoryProvider.notifier)
-                                    .clear(),
-                              ),
-                              const SizedBox(height: 12),
-                              Wrap(
-                                spacing: 8,
-                                runSpacing: 8,
-                                children: history
-                                    .map(
-                                      (q) => SceneChip(
-                                        label: q,
-                                        onTap: () {
-                                          _controller.text = q;
-                                          _runSearch(q);
-                                        },
+                              Padding(
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 20),
+                                child: Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: <Widget>[
+                                    Text(
+                                      'Recent searches',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleLarge,
+                                    ),
+                                    TextButton(
+                                      onPressed: () => ref
+                                          .read(searchHistoryProvider.notifier)
+                                          .state = const <String>[],
+                                      child: Text(
+                                        'Clear all',
+                                        style: TextStyle(
+                                          color: scene.cinemaRed,
+                                          fontWeight: FontWeight.w600,
+                                        ),
                                       ),
-                                    )
-                                    .toList(),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+                              Padding(
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 20),
+                                child: Wrap(
+                                  spacing: 8,
+                                  runSpacing: 8,
+                                  children: history
+                                      .map(
+                                        (q) => SceneChip(
+                                          label: q,
+                                          selected: false,
+                                          onTap: () {
+                                            _controller.text = q;
+                                            _runSearch(q);
+                                          },
+                                        ),
+                                      )
+                                      .toList(),
+                                ),
                               ),
                               const SizedBox(height: 24),
                             ],
                             const SectionHeader(title: 'Trending searches'),
                             const SizedBox(height: 10),
-                            Container(
-                              decoration: BoxDecoration(
-                                color: scene.paperRaised,
-                                borderRadius:
-                                    BorderRadius.circular(SceneDimens.radiusMd),
-                                border: Border.all(color: scene.hairline),
-                              ),
-                              child: Column(
-                                children: List<Widget>.generate(
-                                  _trending.length,
-                                  (i) {
-                                    final term = _trending[i];
-                                    return Column(
-                                      children: <Widget>[
-                                        ListTile(
-                                          dense: true,
-                                          leading: Text(
-                                            '0${i + 1}',
-                                            style: TextStyle(
-                                              fontFamily: 'serif',
-                                              fontWeight: FontWeight.w700,
-                                              color: scene.cinemaRed,
+                            Padding(
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 20),
+                              child: Container(
+                                decoration: BoxDecoration(
+                                  color: scene.paperRaised,
+                                  borderRadius: BorderRadius.circular(
+                                      SceneDimens.radiusCard),
+                                  border: Border.all(color: scene.hairline),
+                                ),
+                                child: Column(
+                                  children: List<Widget>.generate(
+                                    _trending.length,
+                                    (i) {
+                                      final term = _trending[i];
+                                      return Column(
+                                        children: <Widget>[
+                                          ListTile(
+                                            dense: true,
+                                            leading: Text(
+                                              '0${i + 1}',
+                                              style: TextStyle(
+                                                fontFamily: 'serif',
+                                                fontWeight: FontWeight.w700,
+                                                color: scene.cinemaRed,
+                                              ),
                                             ),
-                                          ),
-                                          title: Text(
-                                            term,
-                                            style: TextStyle(
-                                              fontWeight: FontWeight.w600,
-                                              color: scene.ink,
+                                            title: Text(
+                                              term,
+                                              style: TextStyle(
+                                                fontWeight: FontWeight.w600,
+                                                color: scene.ink,
+                                              ),
                                             ),
+                                            trailing: Icon(
+                                              Icons.north_west_rounded,
+                                              size: 16,
+                                              color: scene.inkMuted,
+                                            ),
+                                            onTap: () {
+                                              _controller.text = term;
+                                              _runSearch(term);
+                                            },
                                           ),
-                                          trailing: Icon(
-                                            Icons.north_west_rounded,
-                                            size: 16,
-                                            color: scene.inkMuted,
-                                          ),
-                                          onTap: () {
-                                            _controller.text = term;
-                                            _runSearch(term);
-                                          },
-                                        ),
-                                        if (i < _trending.length - 1)
-                                          Divider(
-                                            height: 1,
-                                            indent: 16,
-                                            endIndent: 16,
-                                            color: scene.hairline,
-                                          ),
-                                      ],
-                                    );
-                                  },
+                                          if (i < _trending.length - 1)
+                                            Divider(
+                                              height: 1,
+                                              indent: 16,
+                                              endIndent: 16,
+                                              color: scene.hairline,
+                                            ),
+                                        ],
+                                      );
+                                    },
+                                  ),
                                 ),
                               ),
                             ),

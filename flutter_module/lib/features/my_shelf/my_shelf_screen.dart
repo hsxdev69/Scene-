@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/theme/scene_tokens.dart';
+import '../../data/bridge/scene_bridge.g.dart';
 import '../../data/catalogue/catalogue_repository.dart';
 import '../../shared/widgets/log_sheet.dart';
 import '../../shared/widgets/scene_components.dart';
@@ -30,6 +31,21 @@ class _MyShelfScreenState extends ConsumerState<MyShelfScreen> {
   void _openDetail(MediaItem item) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(builder: (_) => DetailScreen(item: item)),
+    );
+  }
+
+  void _openLogSheet() {
+    final scene = context.scene;
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: scene.paperRaised,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(SceneDimens.radiusSheetTop),
+        ),
+      ),
+      builder: (_) => const LogSheet(),
     );
   }
 
@@ -94,9 +110,9 @@ class _MyShelfScreenState extends ConsumerState<MyShelfScreen> {
                       decoration: BoxDecoration(
                         color: scene.paperRaised,
                         borderRadius:
-                            BorderRadius.circular(SceneDimens.radiusMd),
+                            BorderRadius.circular(SceneDimens.radiusCard),
                         border: Border.all(color: scene.hairline),
-                        boxShadow: SceneDimens.warmShadow,
+                        boxShadow: const [SceneDimens.warmShadow],
                       ),
                       child: Row(
                         children: <Widget>[
@@ -158,7 +174,7 @@ class _MyShelfScreenState extends ConsumerState<MyShelfScreen> {
                     title: 'No journal entries yet',
                     subtitle: 'Rate a film and jot down a quick memory.',
                     actionLabel: 'Log a film',
-                    onAction: () => showLogSheet(context),
+                    onAction: _openLogSheet,
                   ),
                 ),
               )
@@ -172,26 +188,27 @@ class _MyShelfScreenState extends ConsumerState<MyShelfScreen> {
                     final entry = journal[i];
                     return InkWell(
                       borderRadius:
-                          BorderRadius.circular(SceneDimens.radiusMd),
+                          BorderRadius.circular(SceneDimens.radiusCard),
                       onTap: () => _openDetail(entry.item),
                       child: Container(
                         padding: const EdgeInsets.all(14),
                         decoration: BoxDecoration(
                           color: scene.paperRaised,
                           borderRadius:
-                              BorderRadius.circular(SceneDimens.radiusMd),
+                              BorderRadius.circular(SceneDimens.radiusCard),
                           border: Border.all(color: scene.hairline),
-                          boxShadow: SceneDimens.warmShadow,
+                          boxShadow: const [SceneDimens.warmShadow],
                         ),
                         child: Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: <Widget>[
-                            ScenePoster(
-                              title: entry.item.title,
-                              posterUrl: entry.item.posterUrl,
+                            SizedBox(
                               width: 56,
                               height: 84,
-                              borderRadius: SceneDimens.radiusSm,
+                              child: ScenePoster(
+                                item: entry.item,
+                                borderRadius: 8,
+                              ),
                             ),
                             const SizedBox(width: 14),
                             Expanded(
@@ -221,10 +238,10 @@ class _MyShelfScreenState extends ConsumerState<MyShelfScreen> {
                                       );
                                     }),
                                   ),
-                                  if (entry.note.trim().isNotEmpty) ...<Widget>[
+                                  if (entry.review.trim().isNotEmpty) ...<Widget>[
                                     const SizedBox(height: 6),
                                     Text(
-                                      entry.note,
+                                      entry.review,
                                       maxLines: 3,
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
@@ -280,16 +297,21 @@ class _MyShelfScreenState extends ConsumerState<MyShelfScreen> {
         delegate: SliverChildBuilderDelegate(
           (_, i) {
             final item = items[i];
+            final meta = buildMetaTokens(
+              year: item.year,
+              type: item.type,
+              score: item.score,
+            ).join(' • ');
             return InkWell(
-              borderRadius: BorderRadius.circular(SceneDimens.radiusMd),
+              borderRadius: BorderRadius.circular(SceneDimens.radiusCard),
               onTap: () => _openDetail(item),
               child: Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
                   color: scene.paperRaised,
-                  borderRadius: BorderRadius.circular(SceneDimens.radiusMd),
+                  borderRadius: BorderRadius.circular(SceneDimens.radiusCard),
                   border: Border.all(color: scene.hairline),
-                  boxShadow: SceneDimens.warmShadow,
+                  boxShadow: const [SceneDimens.warmShadow],
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -299,9 +321,8 @@ class _MyShelfScreenState extends ConsumerState<MyShelfScreen> {
                         children: <Widget>[
                           Positioned.fill(
                             child: ScenePoster(
-                              title: item.title,
-                              posterUrl: item.posterUrl,
-                              borderRadius: SceneDimens.radiusSm,
+                              item: item,
+                              borderRadius: 8,
                             ),
                           ),
                           Positioned(
@@ -342,9 +363,7 @@ class _MyShelfScreenState extends ConsumerState<MyShelfScreen> {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      buildMetaTokens(item).join(' • ').isNotEmpty
-                          ? buildMetaTokens(item).join(' • ')
-                          : (item.type ?? 'Film'),
+                      meta.isNotEmpty ? meta : 'Film',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(

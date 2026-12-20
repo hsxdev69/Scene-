@@ -45,9 +45,9 @@ class DownloadsScreen extends StatelessWidget {
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
                   color: scene.paperRaised,
-                  borderRadius: BorderRadius.circular(SceneDimens.radiusMd),
+                  borderRadius: BorderRadius.circular(SceneDimens.radiusCard),
                   border: Border.all(color: scene.hairline),
-                  boxShadow: SceneDimens.warmShadow,
+                  boxShadow: const [SceneDimens.warmShadow],
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
