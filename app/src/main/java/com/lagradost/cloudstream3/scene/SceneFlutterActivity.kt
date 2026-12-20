@@ -8,6 +8,11 @@ import android.util.Log
 import androidx.activity.result.contract.ActivityResultContracts
 import com.lagradost.cloudstream3.APIHolder
 import com.lagradost.cloudstream3.CommonActivity
+import com.lagradost.cloudstream3.MainAPI
+import com.lagradost.cloudstream3.SettingsJson
+import com.lagradost.cloudstream3.app
+import com.lagradost.cloudstream3.insecureApp
+import com.lagradost.cloudstream3.network.initClient
 import com.lagradost.cloudstream3.plugins.PluginManager
 import com.lagradost.cloudstream3.plugins.RepositoryManager
 import com.lagradost.cloudstream3.scene.bridge.FlutterError
@@ -15,18 +20,28 @@ import com.lagradost.cloudstream3.scene.bridge.PlaybackResult
 import com.lagradost.cloudstream3.scene.bridge.SceneBridgeApi
 import com.lagradost.cloudstream3.scene.bridge.SceneBridgeImpl
 import com.lagradost.cloudstream3.ui.settings.extensions.RepositoryData
+import com.lagradost.cloudstream3.utils.UnsafeSSL
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
+object SceneStartupState {
+    @Volatile
+    var readyDeferred: CompletableDeferred<Unit> = CompletableDeferred()
+
+    @Volatile
+    var retryPreinstall: (suspend () -> Unit)? = null
+}
+
 /**
  * Host activity for the SCENE Flutter UI module.
- * Ensures default repositories and AniVortex are preinstalled on first launch
- * without ever exposing legacy CloudStream UI.
+ * Initializes CloudStream HTTP clients, silently preinstalls AniVortex,
+ * and signals [SceneStartupState.readyDeferred] when providers are ready.
  */
 class SceneFlutterActivity : FlutterFragmentActivity() {
 
@@ -44,6 +59,7 @@ class SceneFlutterActivity : FlutterFragmentActivity() {
 
     private val exceptionHandler = CoroutineExceptionHandler { _, throwable ->
         Log.e(TAG, "Background plugin init error", throwable)
+        SceneStartupState.readyDeferred.complete(Unit)
     }
     private val initScope = CoroutineScope(Dispatchers.IO + SupervisorJob() + exceptionHandler)
 
@@ -77,16 +93,27 @@ class SceneFlutterActivity : FlutterFragmentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        app.initClient(this, ignoreSSL = false)
+        @OptIn(UnsafeSSL::class)
+        insecureApp.initClient(this, ignoreSSL = true)
+        MainAPI.settingsForProvider = SettingsJson()
         CommonActivity.init(this)
+
         super.onCreate(savedInstanceState)
 
+        SceneStartupState.retryPreinstall = {
+            ensureDefaultReposAndPlugin()
+            PluginManager.___DO_NOT_CALL_FROM_A_PLUGIN_loadAllOnlinePlugins(applicationContext)
+            APIHolder.initAll()
+        }
+
         initScope.launch {
-            runCatching {
-                ensureDefaultReposAndPlugin()
-                PluginManager.___DO_NOT_CALL_FROM_A_PLUGIN_loadAllOnlinePlugins(applicationContext)
-                APIHolder.initAll()
-            }.onFailure { err ->
+            try {
+                SceneStartupState.retryPreinstall?.invoke()
+            } catch (err: Throwable) {
                 Log.e(TAG, "Failed to initialize CloudStream plugins on startup", err)
+            } finally {
+                SceneStartupState.readyDeferred.complete(Unit)
             }
         }
     }
@@ -114,30 +141,39 @@ class SceneFlutterActivity : FlutterFragmentActivity() {
         }
 
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        if (prefs.getBoolean(KEY_PREINSTALLED_V1, false)) return
-
         val alreadyInstalled = PluginManager.getPluginsOnline()
             .any { it.internalName.equals(DEFAULT_PLUGIN_INTERNAL_NAME, ignoreCase = true) }
+
         if (alreadyInstalled) {
             prefs.edit().putBoolean(KEY_PREINSTALLED_V1, true).apply()
             return
         }
 
-        val repoPlugins = RepositoryManager.getRepoPlugins(phisherRepo).orEmpty()
-        val target = repoPlugins.firstOrNull {
-            it.plugin.internalName.equals(DEFAULT_PLUGIN_INTERNAL_NAME, ignoreCase = true)
-        }?.plugin ?: return
+        // Try fetching and installing AniVortex (with 1 retry on transient network error)
+        repeat(2) { attempt ->
+            val repoPlugins = runCatching {
+                RepositoryManager.getRepoPlugins(phisherRepo).orEmpty()
+            }.getOrDefault(emptyList())
 
-        val installed = PluginManager.downloadPlugin(
-            activity = this,
-            pluginUrl = target.url,
-            pluginHash = target.fileHash,
-            internalName = target.internalName,
-            repositoryUrl = PHISHER_REPO_URL,
-            loadPlugin = true,
-        )
-        if (installed) {
-            prefs.edit().putBoolean(KEY_PREINSTALLED_V1, true).apply()
+            val target = repoPlugins.firstOrNull {
+                it.plugin.internalName.equals(DEFAULT_PLUGIN_INTERNAL_NAME, ignoreCase = true)
+            }?.plugin
+
+            if (target != null) {
+                val installed = PluginManager.downloadPlugin(
+                    activity = this,
+                    pluginUrl = target.url,
+                    pluginHash = target.fileHash,
+                    internalName = target.internalName,
+                    repositoryUrl = PHISHER_REPO_URL,
+                    loadPlugin = true,
+                )
+                if (installed) {
+                    prefs.edit().putBoolean(KEY_PREINSTALLED_V1, true).apply()
+                    return
+                }
+            }
+            Log.w(TAG, "AniVortex auto-install attempt ${attempt + 1} did not succeed")
         }
     }
 

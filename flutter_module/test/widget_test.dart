@@ -166,14 +166,14 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Add Repository / Install Extension'), findsOneWidget);
+    expect(
+      find.text(
+        'Unable to load catalogue right now. Check your connection and tap Retry.',
+      ),
+      findsOneWidget,
+    );
     expect(find.text('Retry'), findsOneWidget);
-
-    await tester.tap(find.text('Add Repository / Install Extension'));
-    await tester.pumpAndSettle();
-    expect(find.text('Extensions'), findsOneWidget);
-    expect(find.text('Phisher Repo'), findsOneWidget);
-    expect(find.text('AniVortex'), findsOneWidget);
+    expect(find.text('Add Repository / Install Extension'), findsNothing);
   });
 
   testWidgets('Renders provider home section and reaches source picker + play',

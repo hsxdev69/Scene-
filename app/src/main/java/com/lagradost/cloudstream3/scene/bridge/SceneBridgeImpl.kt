@@ -19,6 +19,7 @@ import com.lagradost.cloudstream3.plugins.RepositoryManager
 import com.lagradost.cloudstream3.scene.CachedSourceBundle
 import com.lagradost.cloudstream3.scene.ScenePlayerActivity
 import com.lagradost.cloudstream3.scene.SceneSourceCache
+import com.lagradost.cloudstream3.scene.SceneStartupState
 import com.lagradost.cloudstream3.ui.player.PlayerSubtitleHelper
 import com.lagradost.cloudstream3.ui.player.SubtitleData
 import com.lagradost.cloudstream3.ui.settings.extensions.RepositoryData
@@ -57,6 +58,7 @@ class SceneBridgeImpl(
     private val loadedDetails = mutableMapOf<String, LoadResponse>()
 
     override suspend fun getCoreInfo(): CoreInfo = runBridge {
+        SceneStartupState.readyDeferred.await()
         val pluginCount = runCatching {
             PluginManager.getPluginsOnline().size + PluginManager.getPluginsLocal().size
         }.getOrElse { APIHolder.allProviders.size }
@@ -68,11 +70,17 @@ class SceneBridgeImpl(
     }
 
     override suspend fun listProviders(): List<ProviderInfo> = runBridge {
-        val providers = APIHolder.allProviders.toList()
+        SceneStartupState.readyDeferred.await()
+        var providers = APIHolder.allProviders.toList()
+        if (providers.isEmpty()) {
+            // Retry auto-install + plugin loading if startup hit a transient network issue
+            runCatching { SceneStartupState.retryPreinstall?.invoke() }
+            providers = APIHolder.allProviders.toList()
+        }
         if (providers.isEmpty()) {
             throw BridgeException(
                 code = "noExtensions",
-                message = "No CloudStream extensions installed. Install an extension to browse and stream.",
+                message = "Unable to load catalogue right now. Check your internet connection and tap Retry.",
             )
         }
         providers.map { api ->
@@ -90,22 +98,34 @@ class SceneBridgeImpl(
     override suspend fun getHomeSections(providerId: String, page: Long): HomePageResult =
         runBridge {
             val api = requireProvider(providerId)
-            val firstPage = api.mainPage.firstOrNull()
-            if (!api.hasMainPage || firstPage == null) {
-                throw BridgeException("notFound", "$providerId does not expose a home feed.")
+            if (!api.hasMainPage || api.mainPage.isEmpty()) {
+                throw BridgeException("notFound", "No home feed available.")
             }
-            val request = MainPageRequest(
-                name = firstPage.name,
-                data = firstPage.data,
-                horizontalImages = firstPage.horizontalImages,
-            )
-            val response = withTimeout(HOME_TIMEOUT_MS) {
-                api.getMainPage(page.toInt().coerceAtLeast(1), request)
-            } ?: throw BridgeException("providerDown", "$providerId returned no home sections.")
+            val collectedSections = mutableListOf<HomeSection>()
+            var anyHasNext = false
+            for (pageData in api.mainPage) {
+                val request = MainPageRequest(
+                    name = pageData.name,
+                    data = pageData.data,
+                    horizontalImages = pageData.horizontalImages,
+                )
+                val response = runCatching {
+                    withTimeout(HOME_TIMEOUT_MS) {
+                        api.getMainPage(page.toInt().coerceAtLeast(1), request)
+                    }
+                }.getOrNull()
+                if (response != null) {
+                    collectedSections.addAll(response.items.map { mapHomeSection(api.name, it) })
+                    if (response.hasNext) anyHasNext = true
+                }
+            }
+            if (collectedSections.isEmpty()) {
+                throw BridgeException("providerDown", "Could not load catalogue. Tap Retry.")
+            }
 
             HomePageResult(
-                sections = response.items.map { section -> mapHomeSection(api.name, section) },
-                hasNext = response.hasNext,
+                sections = collectedSections,
+                hasNext = anyHasNext,
             )
         }
 

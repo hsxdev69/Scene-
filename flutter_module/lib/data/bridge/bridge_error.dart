@@ -37,11 +37,11 @@ class BridgeError implements Exception {
 
   String get humanMessage => switch (code) {
         BridgeErrorCode.noExtensions =>
-          'No extensions installed yet. Add a repository and install an extension to browse and stream.',
+          'Unable to load catalogue right now. Check your connection and tap Retry.',
         BridgeErrorCode.providerDown =>
-          'This provider did not respond. Try another provider or retry.',
+          'Catalogue is temporarily unavailable. Tap Retry.',
         BridgeErrorCode.timeout =>
-          'Provider request timed out. Check your connection and retry.',
+          'Request timed out. Check your connection and tap Retry.',
         BridgeErrorCode.notFound => message,
         BridgeErrorCode.noSources =>
           'No playable sources were found for this title.',

@@ -5,7 +5,6 @@ import '../../app/theme/scene_tokens.dart';
 import '../../data/bridge/bridge_error.dart';
 import '../../data/bridge/scene_bridge.g.dart';
 import '../../data/bridge/scene_bridge_client.dart';
-import '../extensions/extensions_screen.dart';
 
 class Phase1ProofScreen extends ConsumerStatefulWidget {
   const Phase1ProofScreen({super.key});
@@ -15,7 +14,6 @@ class Phase1ProofScreen extends ConsumerStatefulWidget {
 }
 
 class _Phase1ProofScreenState extends ConsumerState<Phase1ProofScreen> {
-  CoreInfo? _coreInfo;
   List<ProviderInfo> _providers = const [];
   String? _selectedProviderId;
   List<HomeSection> _sections = const [];
@@ -46,7 +44,7 @@ class _Phase1ProofScreenState extends ConsumerState<Phase1ProofScreen> {
     });
     final bridge = ref.read(sceneBridgeClientProvider);
     try {
-      final core = await bridge.getCoreInfo();
+      await bridge.getCoreInfo();
       final providers = await bridge.listProviders();
       final firstWithHome = providers.firstWhere(
         (p) => p.hasMainPage,
@@ -58,7 +56,6 @@ class _Phase1ProofScreenState extends ConsumerState<Phase1ProofScreen> {
       }
       if (!mounted) return;
       setState(() {
-        _coreInfo = core;
         _providers = providers;
         _selectedProviderId = firstWithHome.id;
         _sections = home?.sections ?? const [];
@@ -125,15 +122,6 @@ class _Phase1ProofScreenState extends ConsumerState<Phase1ProofScreen> {
     }
   }
 
-  Future<void> _openExtensions() async {
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => const ExtensionsScreen()),
-    );
-    if (mounted) {
-      await _loadInitial();
-    }
-  }
-
   Future<void> _openTitleSheet(MediaItem item) async {
     final bridge = ref.read(sceneBridgeClientProvider);
     await showModalBottomSheet<void>(
@@ -184,27 +172,7 @@ class _Phase1ProofScreenState extends ConsumerState<Phase1ProofScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text('SCENE', style: textTheme.displayMedium),
-                          IconButton(
-                            tooltip: 'Manage extensions',
-                            onPressed: _openExtensions,
-                            icon: const Icon(
-                              Icons.extension_rounded,
-                              color: SceneColors.butter,
-                            ),
-                          ),
-                        ],
-                      ),
-                      if (_coreInfo != null)
-                        Text(
-                          'Core ${_coreInfo!.coreVersion} · '
-                          '${_coreInfo!.pluginCount} plugins · '
-                          'Bridge v${_coreInfo!.bridgeVersion}',
-                          style: textTheme.bodySmall,
-                        ),
+                      Text('SCENE', style: textTheme.displayMedium),
                       if (_statusMessage != null) ...[
                         const SizedBox(height: 8),
                         Container(
@@ -301,7 +269,6 @@ class _Phase1ProofScreenState extends ConsumerState<Phase1ProofScreen> {
                   child: _ErrorStateView(
                     error: _error!,
                     onRetry: _loadInitial,
-                    onOpenExtensions: _openExtensions,
                   ),
                 )
               else if (_searchResults != null)
@@ -490,25 +457,22 @@ class _ErrorStateView extends StatelessWidget {
   const _ErrorStateView({
     required this.error,
     required this.onRetry,
-    required this.onOpenExtensions,
   });
 
   final BridgeError error;
   final VoidCallback onRetry;
-  final VoidCallback onOpenExtensions;
 
   @override
   Widget build(BuildContext context) {
-    final isNoExt = error.code == BridgeErrorCode.noExtensions;
     return Padding(
       padding: const EdgeInsets.all(SceneDimens.screenPadding),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(
-            isNoExt ? Icons.extension_off_rounded : Icons.error_outline_rounded,
+          const Icon(
+            Icons.wifi_off_rounded,
             size: 48,
-            color: isNoExt ? SceneColors.butter : SceneColors.coral,
+            color: SceneColors.butter,
           ),
           const SizedBox(height: 16),
           Text(
@@ -517,14 +481,7 @@ class _ErrorStateView extends StatelessWidget {
             style: Theme.of(context).textTheme.bodyLarge,
           ),
           const SizedBox(height: 20),
-          if (isNoExt) ...[
-            FilledButton(
-              onPressed: onOpenExtensions,
-              child: const Text('Add Repository / Install Extension'),
-            ),
-            const SizedBox(height: 10),
-          ],
-          OutlinedButton(
+          FilledButton(
             onPressed: onRetry,
             child: const Text('Retry'),
           ),
