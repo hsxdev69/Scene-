@@ -1,25 +1,24 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/theme/scene_tokens.dart';
+import '../../data/catalogue/catalogue_repository.dart';
 
 /// Style #1 — 35mm Projector Splash Screen.
-/// Plays its full intro animation and holds smoothly until [isReady] is true,
-/// so the user transitions directly into loaded movies without a spinner.
-class SceneSplashOverlay extends StatefulWidget {
-  const SceneSplashOverlay({
+/// Preloads catalogue while playing the intro, then invokes [onDone].
+class SceneSplashScreen extends ConsumerStatefulWidget {
+  const SceneSplashScreen({
     super.key,
-    required this.isReady,
-    required this.onFinished,
+    required this.onDone,
   });
 
-  final bool isReady;
-  final VoidCallback onFinished;
+  final VoidCallback onDone;
 
   @override
-  State<SceneSplashOverlay> createState() => _SceneSplashOverlayState();
+  ConsumerState<SceneSplashScreen> createState() => _SceneSplashScreenState();
 }
 
-class _SceneSplashOverlayState extends State<SceneSplashOverlay>
+class _SceneSplashScreenState extends ConsumerState<SceneSplashScreen>
     with TickerProviderStateMixin {
   late final AnimationController _introCtrl;
   late final AnimationController _loopCtrl;
@@ -37,6 +36,7 @@ class _SceneSplashOverlayState extends State<SceneSplashOverlay>
   late final Animation<double> _cueProgress;
 
   bool _introDone = false;
+  bool _dataReady = false;
   bool _exiting = false;
 
   @override
@@ -52,7 +52,7 @@ class _SceneSplashOverlayState extends State<SceneSplashOverlay>
     )..repeat();
     _exitCtrl = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 420),
+      duration: const Duration(milliseconds: 350),
     );
 
     _beamAnim = CurvedAnimation(
@@ -109,27 +109,38 @@ class _SceneSplashOverlayState extends State<SceneSplashOverlay>
     _introCtrl.addStatusListener((status) {
       if (status == AnimationStatus.completed) {
         _introDone = true;
-        _maybeExit();
+        _maybeFinish();
       }
     });
     _exitCtrl.addStatusListener((status) {
       if (status == AnimationStatus.completed && mounted) {
-        widget.onFinished();
+        widget.onDone();
       }
     });
+
     _introCtrl.forward();
+    _preloadCatalogue();
   }
 
-  @override
-  void didUpdateWidget(covariant SceneSplashOverlay oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.isReady && !oldWidget.isReady) {
-      _maybeExit();
+  Future<void> _preloadCatalogue() async {
+    final repo = ref.read(catalogueRepositoryProvider);
+    try {
+      final cached = await repo.getCachedHomeSections();
+      if (cached.isEmpty) {
+        await repo.getHomeSections();
+      }
+    } catch (_) {
+      // Allow navigation into SceneShell where retry UI handles errors.
+    } finally {
+      if (mounted) {
+        _dataReady = true;
+        _maybeFinish();
+      }
     }
   }
 
-  void _maybeExit() {
-    if (_introDone && widget.isReady && !_exiting && mounted) {
+  void _maybeFinish() {
+    if (_introDone && _dataReady && !_exiting && mounted) {
       _exiting = true;
       _exitCtrl.forward();
     }
@@ -145,14 +156,13 @@ class _SceneSplashOverlayState extends State<SceneSplashOverlay>
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: Listenable.merge([_introCtrl, _loopCtrl, _exitCtrl]),
-      builder: (context, _) {
-        final fadeOut = 1.0 - _exitCtrl.value;
-        return Opacity(
-          opacity: fadeOut,
-          child: Container(
-            color: SceneColors.bg,
+    return Scaffold(
+      backgroundColor: SceneColors.bg,
+      body: AnimatedBuilder(
+        animation: Listenable.merge([_introCtrl, _loopCtrl, _exitCtrl]),
+        builder: (context, _) {
+          return Opacity(
+            opacity: 1.0 - _exitCtrl.value,
             child: Stack(
               fit: StackFit.expand,
               children: [
@@ -366,7 +376,7 @@ class _SceneSplashOverlayState extends State<SceneSplashOverlay>
                           ),
                           alignment: Alignment.centerLeft,
                           child: FractionallySizedBox(
-                            widthFactor: widget.isReady
+                            widthFactor: _dataReady
                                 ? _cueProgress.value
                                 : (_cueProgress.value * 0.85),
                             child: Container(
@@ -392,9 +402,9 @@ class _SceneSplashOverlayState extends State<SceneSplashOverlay>
                 ),
               ],
             ),
-          ),
-        );
-      },
+          );
+        },
+      ),
     );
   }
 }

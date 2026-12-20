@@ -8,7 +8,6 @@ import '../../features/browse/browse_screen.dart';
 import '../../features/detail/detail_screen.dart';
 import '../../features/discover/discover_screen.dart';
 import '../../features/search/search_screen.dart';
-import '../../features/splash/splash_screen.dart';
 import '../../features/stage/stage_screen.dart';
 import '../../shared/widgets/scene_poster.dart';
 
@@ -22,7 +21,6 @@ class SceneShell extends ConsumerStatefulWidget {
 class _SceneShellState extends ConsumerState<SceneShell> {
   int _tabIndex = 0; // 0: Home, 1: Discover, 2: Search, 3: My Space
   bool _stageMode = true;
-  bool _showSplash = true;
 
   List<HomeSection> _sections = const [];
   bool _loading = true;
@@ -218,81 +216,68 @@ class _SceneShellState extends ConsumerState<SceneShell> {
       };
     }
 
-    return Stack(
-      children: [
-        Scaffold(
-          backgroundColor: SceneColors.bg,
-          body: body,
-          bottomNavigationBar: Container(
-            decoration: const BoxDecoration(
-              color: SceneColors.surface,
-              border: Border(
-                top: BorderSide(color: SceneColors.surfaceRaised, width: 1),
-              ),
-            ),
-            child: SafeArea(
-              top: false,
-              child: SizedBox(
-                height: 64,
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceAround,
-                  children: [
-                    _NavItem(
-                      icon: Icons.theaters_rounded,
-                      label: 'Home',
-                      active: _tabIndex == 0,
-                      onTap: () => setState(() => _tabIndex = 0),
-                    ),
-                    _NavItem(
-                      icon: Icons.explore_rounded,
-                      label: 'Discover',
-                      active: _tabIndex == 1,
-                      onTap: () => setState(() => _tabIndex = 1),
-                    ),
-                    GestureDetector(
-                      onTap: _openQuickLogSheet,
-                      child: Container(
-                        width: 48,
-                        height: 48,
-                        decoration: const BoxDecoration(
-                          color: SceneColors.butter,
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(
-                          Icons.add_rounded,
-                          color: SceneColors.bg,
-                          size: 28,
-                        ),
-                      ),
-                    ),
-                    _NavItem(
-                      icon: Icons.search_rounded,
-                      label: 'Search',
-                      active: _tabIndex == 2,
-                      onTap: () => setState(() => _tabIndex = 2),
-                    ),
-                    _NavItem(
-                      icon: Icons.person_rounded,
-                      label: 'My Space',
-                      active: _tabIndex == 3,
-                      onTap: () => setState(() => _tabIndex = 3),
-                    ),
-                  ],
+    return Scaffold(
+      backgroundColor: SceneColors.bg,
+      body: body,
+      bottomNavigationBar: Container(
+        decoration: const BoxDecoration(
+          color: SceneColors.surface,
+          border: Border(
+            top: BorderSide(color: SceneColors.surfaceRaised, width: 1),
+          ),
+        ),
+        child: SafeArea(
+          top: false,
+          child: SizedBox(
+            height: 64,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceAround,
+              children: [
+                _NavItem(
+                  icon: Icons.theaters_rounded,
+                  label: 'Home',
+                  active: _tabIndex == 0,
+                  onTap: () => setState(() => _tabIndex = 0),
                 ),
-              ),
+                _NavItem(
+                  icon: Icons.explore_rounded,
+                  label: 'Discover',
+                  active: _tabIndex == 1,
+                  onTap: () => setState(() => _tabIndex = 1),
+                ),
+                GestureDetector(
+                  onTap: _openQuickLogSheet,
+                  child: Container(
+                    width: 48,
+                    height: 48,
+                    decoration: const BoxDecoration(
+                      color: SceneColors.butter,
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.add_rounded,
+                      color: SceneColors.bg,
+                      size: 28,
+                    ),
+                  ),
+                ),
+                _NavItem(
+                  icon: Icons.search_rounded,
+                  label: 'Search',
+                  active: _tabIndex == 2,
+                  onTap: () => setState(() => _tabIndex = 2),
+                ),
+                _NavItem(
+                  icon: Icons.person_rounded,
+                  label: 'My Space',
+                  active: _tabIndex == 3,
+                  onTap: () => setState(() => _tabIndex = 3),
+                ),
+              ],
             ),
           ),
         ),
-        if (_showSplash)
-          Positioned.fill(
-            child: SceneSplashOverlay(
-              isReady: !_loading,
-              onFinished: () {
-                if (mounted) setState(() => _showSplash = false);
-              },
-            ),
-          ),
-      ],
+      ),
     );
   }
 }
