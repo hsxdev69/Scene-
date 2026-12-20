@@ -203,6 +203,44 @@ class PlaybackResult {
   bool completed;
 }
 
+class RepoInfo {
+  RepoInfo({
+    required this.name,
+    required this.url,
+    this.iconUrl,
+  });
+
+  String name;
+  String url;
+  String? iconUrl;
+}
+
+class ExtensionPluginInfo {
+  ExtensionPluginInfo({
+    required this.name,
+    required this.internalName,
+    required this.repoUrl,
+    required this.pluginUrl,
+    this.description,
+    this.iconUrl,
+    this.language,
+    this.fileHash,
+    required this.version,
+    required this.isInstalled,
+  });
+
+  String name;
+  String internalName;
+  String repoUrl;
+  String pluginUrl;
+  String? description;
+  String? iconUrl;
+  String? language;
+  String? fileHash;
+  int version;
+  bool isInstalled;
+}
+
 @HostApi()
 abstract class SceneBridgeApi {
   @async
@@ -232,5 +270,25 @@ abstract class SceneBridgeApi {
   );
 
   @async
-  void openLegacyExtensions();
+  List<RepoInfo> listRepositories();
+
+  @async
+  List<RepoInfo> addRepository(String url, String? name);
+
+  @async
+  void removeRepository(String url);
+
+  @async
+  List<ExtensionPluginInfo> listRepoPlugins(String repoUrl);
+
+  @async
+  bool installPlugin(
+    String repoUrl,
+    String internalName,
+    String pluginUrl,
+    String? fileHash,
+  );
+
+  @async
+  bool uninstallPlugin(String internalName);
 }

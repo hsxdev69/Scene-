@@ -16,7 +16,17 @@ abstract class SceneBridgeClient {
     String? sourceId,
     int? resumePositionMs,
   });
-  Future<void> openLegacyExtensions();
+  Future<List<RepoInfo>> listRepositories();
+  Future<List<RepoInfo>> addRepository(String url, {String? name});
+  Future<void> removeRepository(String url);
+  Future<List<ExtensionPluginInfo>> listRepoPlugins(String repoUrl);
+  Future<bool> installPlugin({
+    required String repoUrl,
+    required String internalName,
+    required String pluginUrl,
+    String? fileHash,
+  });
+  Future<bool> uninstallPlugin(String internalName);
 }
 
 class PigeonSceneBridgeClient implements SceneBridgeClient {
@@ -65,7 +75,34 @@ class PigeonSceneBridgeClient implements SceneBridgeClient {
       _guard(() => _api.play(mediaId, episodeId, sourceId, resumePositionMs));
 
   @override
-  Future<void> openLegacyExtensions() => _guard(_api.openLegacyExtensions);
+  Future<List<RepoInfo>> listRepositories() => _guard(_api.listRepositories);
+
+  @override
+  Future<List<RepoInfo>> addRepository(String url, {String? name}) =>
+      _guard(() => _api.addRepository(url, name));
+
+  @override
+  Future<void> removeRepository(String url) =>
+      _guard(() => _api.removeRepository(url));
+
+  @override
+  Future<List<ExtensionPluginInfo>> listRepoPlugins(String repoUrl) =>
+      _guard(() => _api.listRepoPlugins(repoUrl));
+
+  @override
+  Future<bool> installPlugin({
+    required String repoUrl,
+    required String internalName,
+    required String pluginUrl,
+    String? fileHash,
+  }) =>
+      _guard(
+        () => _api.installPlugin(repoUrl, internalName, pluginUrl, fileHash),
+      );
+
+  @override
+  Future<bool> uninstallPlugin(String internalName) =>
+      _guard(() => _api.uninstallPlugin(internalName));
 }
 
 final sceneBridgeClientProvider = Provider<SceneBridgeClient>(

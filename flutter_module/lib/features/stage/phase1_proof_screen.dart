@@ -5,6 +5,7 @@ import '../../app/theme/scene_tokens.dart';
 import '../../data/bridge/bridge_error.dart';
 import '../../data/bridge/scene_bridge.g.dart';
 import '../../data/bridge/scene_bridge_client.dart';
+import '../extensions/extensions_screen.dart';
 
 class Phase1ProofScreen extends ConsumerStatefulWidget {
   const Phase1ProofScreen({super.key});
@@ -124,6 +125,15 @@ class _Phase1ProofScreenState extends ConsumerState<Phase1ProofScreen> {
     }
   }
 
+  Future<void> _openExtensions() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => const ExtensionsScreen()),
+    );
+    if (mounted) {
+      await _loadInitial();
+    }
+  }
+
   Future<void> _openTitleSheet(MediaItem item) async {
     final bridge = ref.read(sceneBridgeClientProvider);
     await showModalBottomSheet<void>(
@@ -180,9 +190,7 @@ class _Phase1ProofScreenState extends ConsumerState<Phase1ProofScreen> {
                           Text('SCENE', style: textTheme.displayMedium),
                           IconButton(
                             tooltip: 'Manage extensions',
-                            onPressed: () => ref
-                                .read(sceneBridgeClientProvider)
-                                .openLegacyExtensions(),
+                            onPressed: _openExtensions,
                             icon: const Icon(
                               Icons.extension_rounded,
                               color: SceneColors.butter,
@@ -293,9 +301,7 @@ class _Phase1ProofScreenState extends ConsumerState<Phase1ProofScreen> {
                   child: _ErrorStateView(
                     error: _error!,
                     onRetry: _loadInitial,
-                    onOpenExtensions: () => ref
-                        .read(sceneBridgeClientProvider)
-                        .openLegacyExtensions(),
+                    onOpenExtensions: _openExtensions,
                   ),
                 )
               else if (_searchResults != null)

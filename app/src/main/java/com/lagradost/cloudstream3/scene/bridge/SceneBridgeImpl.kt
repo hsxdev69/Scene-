@@ -9,18 +9,19 @@ import com.lagradost.cloudstream3.BuildConfig
 import com.lagradost.cloudstream3.HomePageList
 import com.lagradost.cloudstream3.LoadResponse
 import com.lagradost.cloudstream3.MainAPI
-import com.lagradost.cloudstream3.MainActivity
 import com.lagradost.cloudstream3.MainPageRequest
 import com.lagradost.cloudstream3.MovieLoadResponse
 import com.lagradost.cloudstream3.SearchResponse
 import com.lagradost.cloudstream3.TvSeriesLoadResponse
 import com.lagradost.cloudstream3.TvType
 import com.lagradost.cloudstream3.plugins.PluginManager
+import com.lagradost.cloudstream3.plugins.RepositoryManager
 import com.lagradost.cloudstream3.scene.CachedSourceBundle
 import com.lagradost.cloudstream3.scene.ScenePlayerActivity
 import com.lagradost.cloudstream3.scene.SceneSourceCache
 import com.lagradost.cloudstream3.ui.player.PlayerSubtitleHelper
 import com.lagradost.cloudstream3.ui.player.SubtitleData
+import com.lagradost.cloudstream3.ui.settings.extensions.RepositoryData
 import com.lagradost.cloudstream3.utils.ExtractorLink
 import com.lagradost.cloudstream3.utils.Qualities
 import kotlinx.coroutines.CancellationException
@@ -32,6 +33,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import java.io.File
 import java.nio.charset.StandardCharsets
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -240,14 +242,94 @@ class SceneBridgeImpl(
         }
     }
 
-    override suspend fun openLegacyExtensions() {
-        withContext(Dispatchers.Main) {
-            runCatching {
-                activity.startActivity(Intent(activity, MainActivity::class.java))
-            }.getOrElse { err ->
-                throw FlutterError("unknown", err.message ?: "Unable to open CloudStream", null)
-            }
+    override suspend fun listRepositories(): List<RepoInfo> = runBridge {
+        RepositoryManager.getRepositories().map { repo ->
+            RepoInfo(
+                name = repo.name,
+                url = repo.url,
+                iconUrl = repo.iconUrl,
+            )
         }
+    }
+
+    override suspend fun addRepository(url: String, name: String?): List<RepoInfo> = runBridge {
+        val trimmedUrl = url.trim()
+        val parsed = RepositoryManager.parseRepository(trimmedUrl)
+            ?: throw BridgeException("notFound", "Could not load repository from $trimmedUrl.")
+        val repoName = name?.takeIf { it.isNotBlank() } ?: parsed.name
+        RepositoryManager.addRepository(
+            RepositoryData(
+                iconUrl = parsed.iconUrl,
+                name = repoName,
+                url = trimmedUrl,
+                description = parsed.description,
+            ),
+        )
+        RepositoryManager.getRepositories().map { repo ->
+            RepoInfo(name = repo.name, url = repo.url, iconUrl = repo.iconUrl)
+        }
+    }
+
+    override suspend fun removeRepository(url: String) = runBridge {
+        val repo = RepositoryManager.getRepositories().firstOrNull { it.url == url }
+            ?: return@runBridge
+        RepositoryManager.removeRepository(activity.applicationContext, repo)
+    }
+
+    override suspend fun listRepoPlugins(repoUrl: String): List<ExtensionPluginInfo> = runBridge {
+        val repo = RepositoryManager.getRepositories().firstOrNull { it.url == repoUrl }
+            ?: RepositoryData("Repository", repoUrl)
+        val installedNames = PluginManager.getPluginsOnline()
+            .map { it.internalName }
+            .toSet()
+
+        val plugins = RepositoryManager.getRepoPlugins(repo).orEmpty()
+        plugins.map { wrapper ->
+            val p = wrapper.plugin
+            ExtensionPluginInfo(
+                name = p.name,
+                internalName = p.internalName,
+                repoUrl = wrapper.repositoryData.url.ifBlank { repoUrl },
+                pluginUrl = p.url,
+                description = p.description,
+                iconUrl = p.iconUrl,
+                language = p.language,
+                fileHash = p.fileHash,
+                version = p.version.toLong(),
+                isInstalled = installedNames.contains(p.internalName),
+            )
+        }
+    }
+
+    override suspend fun installPlugin(
+        repoUrl: String,
+        internalName: String,
+        pluginUrl: String,
+        fileHash: String?,
+    ): Boolean = runBridge {
+        val ok = PluginManager.downloadPlugin(
+            activity = activity,
+            pluginUrl = pluginUrl,
+            pluginHash = fileHash,
+            internalName = internalName,
+            repositoryUrl = repoUrl,
+            loadPlugin = true,
+        )
+        if (ok) {
+            APIHolder.initAll()
+        }
+        ok
+    }
+
+    override suspend fun uninstallPlugin(internalName: String): Boolean = runBridge {
+        val plugin = PluginManager.getPluginsOnline()
+            .firstOrNull { it.internalName == internalName }
+            ?: return@runBridge false
+        val deleted = PluginManager.deletePlugin(File(plugin.filePath))
+        if (deleted) {
+            APIHolder.initAll()
+        }
+        deleted
     }
 
     private fun requireProvider(providerId: String): MainAPI {

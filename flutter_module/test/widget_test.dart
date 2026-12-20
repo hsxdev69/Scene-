@@ -112,7 +112,43 @@ class _FakeBridgeClient implements SceneBridgeClient {
       const [];
 
   @override
-  Future<void> openLegacyExtensions() async {}
+  Future<List<RepoInfo>> listRepositories() async => [
+        RepoInfo(
+          name: 'Phisher Repo',
+          url: 'https://example.com/phisher/repo.json',
+        ),
+      ];
+
+  @override
+  Future<List<RepoInfo>> addRepository(String url, {String? name}) async =>
+      listRepositories();
+
+  @override
+  Future<void> removeRepository(String url) async {}
+
+  @override
+  Future<List<ExtensionPluginInfo>> listRepoPlugins(String repoUrl) async => [
+        ExtensionPluginInfo(
+          name: 'AniVortex',
+          internalName: 'AniVortex',
+          repoUrl: repoUrl,
+          pluginUrl: 'https://example.com/AniVortex.cs3',
+          version: 20,
+          isInstalled: !noExtensions,
+        ),
+      ];
+
+  @override
+  Future<bool> installPlugin({
+    required String repoUrl,
+    required String internalName,
+    required String pluginUrl,
+    String? fileHash,
+  }) async =>
+      true;
+
+  @override
+  Future<bool> uninstallPlugin(String internalName) async => true;
 }
 
 void main() {
@@ -132,6 +168,12 @@ void main() {
 
     expect(find.text('Add Repository / Install Extension'), findsOneWidget);
     expect(find.text('Retry'), findsOneWidget);
+
+    await tester.tap(find.text('Add Repository / Install Extension'));
+    await tester.pumpAndSettle();
+    expect(find.text('Extensions'), findsOneWidget);
+    expect(find.text('Phisher Repo'), findsOneWidget);
+    expect(find.text('AniVortex'), findsOneWidget);
   });
 
   testWidgets('Renders provider home section and reaches source picker + play',
