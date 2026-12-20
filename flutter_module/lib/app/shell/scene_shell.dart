@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../data/bridge/scene_bridge.g.dart';
+import '../../data/catalogue/catalogue_repository.dart';
 import '../../features/browse/browse_screen.dart';
 import '../../features/downloads/downloads_screen.dart';
 import '../../features/home/home_screen.dart';
 import '../../features/settings/profile_settings_screen.dart';
 import '../../shared/widgets/log_sheet.dart';
+import '../../shared/widgets/scene_components.dart';
 import '../theme/scene_tokens.dart';
 
 class SceneShell extends ConsumerStatefulWidget {
@@ -19,19 +22,47 @@ class SceneShell extends ConsumerStatefulWidget {
 
 class _SceneShellState extends ConsumerState<SceneShell> {
   late int _index;
+  List<HomeSection> _sections = const <HomeSection>[];
+  bool _loadingHome = true;
+  String? _homeError;
 
   @override
   void initState() {
     super.initState();
     _index = widget.initialIndex.clamp(0, 3);
+    _loadHome();
   }
 
-  static const List<Widget> _pages = <Widget>[
-    HomeScreen(),
-    BrowseScreen(),
-    DownloadsScreen(),
-    ProfileSettingsScreen(),
-  ];
+  Future<void> _loadHome({bool forceRefresh = false}) async {
+    setState(() {
+      if (_sections.isEmpty) _loadingHome = true;
+      _homeError = null;
+    });
+    try {
+      final repo = ref.read(catalogueRepositoryProvider);
+      if (!forceRefresh) {
+        final cached = await repo.getCachedHomeSections();
+        if (mounted && cached.isNotEmpty) {
+          setState(() {
+            _sections = cached;
+            _loadingHome = false;
+          });
+        }
+      }
+      final fresh = await repo.getHomeSections(forceRefresh: forceRefresh);
+      if (!mounted) return;
+      setState(() {
+        _sections = fresh;
+        _loadingHome = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loadingHome = false;
+        _homeError = e.toString();
+      });
+    }
+  }
 
   void _selectTab(int idx) {
     if (_index == idx) return;
@@ -53,6 +84,59 @@ class _SceneShellState extends ConsumerState<SceneShell> {
     );
   }
 
+  Widget _buildHomeTab() {
+    final scene = context.scene;
+    if (_loadingHome && _sections.isEmpty) {
+      return SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: const <Widget>[
+              SceneWordmark(),
+              SizedBox(height: 24),
+              SkeletonBox(width: double.infinity, height: 280),
+              SizedBox(height: 20),
+              SkeletonBox(width: 180, height: 24),
+              SizedBox(height: 12),
+              SkeletonBox(width: double.infinity, height: 140),
+            ],
+          ),
+        ),
+      );
+    }
+    if (_sections.isEmpty && _homeError != null) {
+      return Scaffold(
+        backgroundColor: scene.paper,
+        body: SafeArea(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              const Padding(
+                padding: EdgeInsets.fromLTRB(20, 14, 20, 0),
+                child: SceneWordmark(),
+              ),
+              Expanded(
+                child: SceneEmptyState(
+                  icon: Icons.wifi_off_rounded,
+                  title: 'Could not reach the shelf',
+                  subtitle: 'Check your connection and try loading again.',
+                  actionLabel: 'Retry',
+                  onAction: () => _loadHome(forceRefresh: true),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    return HomeScreen(
+      sections: _sections,
+      onRefresh: () => _loadHome(forceRefresh: true),
+      onOpenProfile: () => _selectTab(3),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final scene = context.scene;
@@ -60,7 +144,12 @@ class _SceneShellState extends ConsumerState<SceneShell> {
       backgroundColor: scene.paper,
       body: IndexedStack(
         index: _index,
-        children: _pages,
+        children: <Widget>[
+          _buildHomeTab(),
+          const BrowseScreen(),
+          const DownloadsScreen(),
+          const ProfileSettingsScreen(),
+        ],
       ),
       bottomNavigationBar: Container(
         decoration: BoxDecoration(

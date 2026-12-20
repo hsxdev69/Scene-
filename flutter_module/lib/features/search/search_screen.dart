@@ -11,9 +11,14 @@ import '../../shared/widgets/scene_poster.dart';
 import '../detail/detail_screen.dart';
 
 class SearchScreen extends ConsumerStatefulWidget {
-  const SearchScreen({super.key, this.initialQuery});
+  const SearchScreen({
+    super.key,
+    this.initialQuery,
+    this.sections = const <HomeSection>[],
+  });
 
   final String? initialQuery;
+  final List<HomeSection> sections;
 
   @override
   ConsumerState<SearchScreen> createState() => _SearchScreenState();
