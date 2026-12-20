@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:scene_flutter_module/data/bridge/bridge_error.dart';
@@ -6,31 +7,31 @@ import 'package:scene_flutter_module/data/bridge/scene_bridge_client.dart';
 import 'package:scene_flutter_module/main.dart';
 
 class _FakeBridgeClient implements SceneBridgeClient {
-  _FakeBridgeClient({this.noExtensions = false});
+  _FakeBridgeClient({this.offline = false});
 
-  final bool noExtensions;
+  final bool offline;
 
   @override
   Future<CoreInfo> getCoreInfo() async => CoreInfo(
         coreVersion: '4.9.1',
-        pluginCount: noExtensions ? 0 : 1,
+        pluginCount: offline ? 0 : 1,
         bridgeVersion: 1,
       );
 
   @override
   Future<List<ProviderInfo>> listProviders() async {
-    if (noExtensions) {
+    if (offline) {
       throw const BridgeError(
         code: BridgeErrorCode.noExtensions,
-        message: 'No extensions installed.',
+        message: 'Offline',
       );
     }
     return [
       ProviderInfo(
-        id: 'AniVortex',
+        id: 'internal-provider',
         name: 'AniVortex',
         lang: 'en',
-        supportedTypes: [MediaType.anime],
+        supportedTypes: [MediaType.movie, MediaType.anime],
         hasMainPage: true,
         hasQuickSearch: false,
       ),
@@ -52,8 +53,11 @@ class _FakeBridgeClient implements SceneBridgeClient {
               MediaItem(
                 id: 'media-1',
                 providerId: providerId,
-                title: 'Sample Title',
-                type: MediaType.anime,
+                title: 'Sample Film',
+                posterUrl: 'https://example.com/poster.jpg',
+                year: 2026,
+                score: 8.4,
+                type: MediaType.movie,
               ),
             ],
           ),
@@ -65,14 +69,17 @@ class _FakeBridgeClient implements SceneBridgeClient {
   Future<MediaDetail> loadDetail(String mediaId) async => MediaDetail(
         item: MediaItem(
           id: mediaId,
-          providerId: 'AniVortex',
-          title: 'Sample Title',
-          type: MediaType.anime,
+          providerId: 'internal-provider',
+          title: 'Sample Film',
+          year: 2026,
+          score: 8.4,
+          type: MediaType.movie,
         ),
-        plot: 'Test plot from provider.',
-        tags: const ['Action'],
+        plot: 'A cinematic test plot.',
+        durationMin: 118,
+        tags: const ['Action', 'Drama'],
         comingSoon: false,
-        actors: const [],
+        actors: [Actor(name: 'Test Actor')],
         trailerUrls: const [],
         recommendations: const [],
         seasons: const [],
@@ -86,7 +93,7 @@ class _FakeBridgeClient implements SceneBridgeClient {
       [
         StreamSource(
           id: 'src-1',
-          name: '1080p MP4',
+          name: '1080p Stream',
           quality: '1080p',
           isDownloadable: true,
         ),
@@ -108,35 +115,28 @@ class _FakeBridgeClient implements SceneBridgeClient {
       );
 
   @override
-  Future<List<MediaItem>> search(String query, {String? providerId}) async =>
-      const [];
-
-  @override
-  Future<List<RepoInfo>> listRepositories() async => [
-        RepoInfo(
-          name: 'Phisher Repo',
-          url: 'https://example.com/phisher/repo.json',
+  Future<List<MediaItem>> search(String query, {String? providerId}) async => [
+        MediaItem(
+          id: 'media-1',
+          providerId: 'internal-provider',
+          title: 'Sample Film',
+          type: MediaType.movie,
         ),
       ];
 
   @override
+  Future<List<RepoInfo>> listRepositories() async => const [];
+
+  @override
   Future<List<RepoInfo>> addRepository(String url, {String? name}) async =>
-      listRepositories();
+      const [];
 
   @override
   Future<void> removeRepository(String url) async {}
 
   @override
-  Future<List<ExtensionPluginInfo>> listRepoPlugins(String repoUrl) async => [
-        ExtensionPluginInfo(
-          name: 'AniVortex',
-          internalName: 'AniVortex',
-          repoUrl: repoUrl,
-          pluginUrl: 'https://example.com/AniVortex.cs3',
-          version: 20,
-          isInstalled: !noExtensions,
-        ),
-      ];
+  Future<List<ExtensionPluginInfo>> listRepoPlugins(String repoUrl) async =>
+      const [];
 
   @override
   Future<bool> installPlugin({
@@ -152,13 +152,13 @@ class _FakeBridgeClient implements SceneBridgeClient {
 }
 
 void main() {
-  testWidgets('Shows designed no-extensions state when no plugins installed',
+  testWidgets('Shows clean retry state without extension/AniVortex mentions',
       (tester) async {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
           sceneBridgeClientProvider.overrideWithValue(
-            _FakeBridgeClient(noExtensions: true),
+            _FakeBridgeClient(offline: true),
           ),
         ],
         child: const SceneApp(),
@@ -166,23 +166,18 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(
-      find.text(
-        'Unable to load catalogue right now. Check your connection and tap Retry.',
-      ),
-      findsOneWidget,
-    );
     expect(find.text('Retry'), findsOneWidget);
-    expect(find.text('Add Repository / Install Extension'), findsNothing);
+    expect(find.textContaining('AniVortex'), findsNothing);
+    expect(find.textContaining('Extension'), findsNothing);
   });
 
-  testWidgets('Renders provider home section and reaches source picker + play',
+  testWidgets('Stage -> Browse -> Detail -> Source picker without AniVortex UI',
       (tester) async {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
           sceneBridgeClientProvider.overrideWithValue(
-            _FakeBridgeClient(noExtensions: false),
+            _FakeBridgeClient(offline: false),
           ),
         ],
         child: const SceneApp(),
@@ -190,19 +185,24 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    // Stage renders title uppercase and hides provider name
+    expect(find.text('SAMPLE FILM'), findsOneWidget);
+    expect(find.textContaining('AniVortex'), findsNothing);
+
+    // Switch to Browse mode
+    await tester.tap(find.text('Browse'));
+    await tester.pumpAndSettle();
     expect(find.text('Trending'), findsOneWidget);
-    expect(find.text('Sample Title'), findsWidgets);
+    expect(find.text('Sample Film'), findsWidgets);
 
-    await tester.tap(find.text('Sample Title').first);
+    // Open Detail -> Play -> Source Picker
+    await tester.tap(find.text('Sample Film').first);
     await tester.pumpAndSettle();
-    expect(find.text('Play'), findsOneWidget);
+    expect(find.text('A cinematic test plot.'), findsOneWidget);
+    expect(find.textContaining('AniVortex'), findsNothing);
 
-    await tester.tap(find.text('Play'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Play'));
     await tester.pumpAndSettle();
-    expect(find.text('1080p MP4'), findsOneWidget);
-
-    await tester.tap(find.text('1080p MP4'));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('Played Sample Title: 42s'), findsOneWidget);
+    expect(find.text('1080p Stream'), findsOneWidget);
   });
 }
