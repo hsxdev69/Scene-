@@ -4,16 +4,17 @@ import android.app.Activity
 import android.content.Intent
 import android.util.Base64
 import com.lagradost.cloudstream3.APIHolder
+import com.lagradost.cloudstream3.AnimeLoadResponse
 import com.lagradost.cloudstream3.BuildConfig
 import com.lagradost.cloudstream3.HomePageList
 import com.lagradost.cloudstream3.LoadResponse
-import com.lagradost.cloudstream3.MainActivity
 import com.lagradost.cloudstream3.MainAPI
+import com.lagradost.cloudstream3.MainActivity
+import com.lagradost.cloudstream3.MainPageRequest
 import com.lagradost.cloudstream3.MovieLoadResponse
 import com.lagradost.cloudstream3.SearchResponse
 import com.lagradost.cloudstream3.TvSeriesLoadResponse
 import com.lagradost.cloudstream3.TvType
-import com.lagradost.cloudstream3.AnimeLoadResponse
 import com.lagradost.cloudstream3.plugins.PluginManager
 import com.lagradost.cloudstream3.scene.CachedSourceBundle
 import com.lagradost.cloudstream3.scene.ScenePlayerActivity
@@ -23,16 +24,17 @@ import com.lagradost.cloudstream3.ui.player.SubtitleData
 import com.lagradost.cloudstream3.utils.ExtractorLink
 import com.lagradost.cloudstream3.utils.Qualities
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import java.nio.charset.StandardCharsets
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 /**
  * Kotlin adapter implementing the Pigeon [SceneBridgeApi] over CloudStream core.
@@ -50,202 +52,168 @@ class SceneBridgeImpl(
         private const val SOURCES_TIMEOUT_MS = 45_000L
     }
 
-    private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private val loadedDetails = mutableMapOf<String, LoadResponse>()
 
-    override fun getCoreInfo(callback: (Result<CoreInfo>) -> Unit) {
-        scope.launch {
-            runBridge(callback) {
-                val pluginCount = runCatching {
-                    PluginManager.getPluginsOnline().size + PluginManager.getPluginsLocal().size
-                }.getOrElse { APIHolder.allProviders.size }
-                CoreInfo(
-                    coreVersion = BuildConfig.VERSION_NAME,
-                    pluginCount = pluginCount.toLong(),
-                    bridgeVersion = BRIDGE_VERSION,
+    override suspend fun getCoreInfo(): CoreInfo = runBridge {
+        val pluginCount = runCatching {
+            PluginManager.getPluginsOnline().size + PluginManager.getPluginsLocal().size
+        }.getOrElse { APIHolder.allProviders.size }
+        CoreInfo(
+            coreVersion = BuildConfig.VERSION_NAME,
+            pluginCount = pluginCount.toLong(),
+            bridgeVersion = BRIDGE_VERSION,
+        )
+    }
+
+    override suspend fun listProviders(): List<ProviderInfo> = runBridge {
+        val providers = APIHolder.allProviders.toList()
+        if (providers.isEmpty()) {
+            throw BridgeException(
+                code = "noExtensions",
+                message = "No CloudStream extensions installed. Install an extension to browse and stream.",
+            )
+        }
+        providers.map { api ->
+            ProviderInfo(
+                id = api.name,
+                name = api.name,
+                lang = api.lang,
+                supportedTypes = api.supportedTypes.map(::mapTvType),
+                hasMainPage = api.hasMainPage,
+                hasQuickSearch = api.hasQuickSearch,
+            )
+        }
+    }
+
+    override suspend fun getHomeSections(providerId: String, page: Long): HomePageResult =
+        runBridge {
+            val api = requireProvider(providerId)
+            val firstPage = api.mainPage.firstOrNull()
+            if (!api.hasMainPage || firstPage == null) {
+                throw BridgeException("notFound", "$providerId does not expose a home feed.")
+            }
+            val request = MainPageRequest(
+                name = firstPage.name,
+                data = firstPage.data,
+                horizontalImages = firstPage.horizontalImages,
+            )
+            val response = withTimeout(HOME_TIMEOUT_MS) {
+                api.getMainPage(page.toInt().coerceAtLeast(1), request)
+            } ?: throw BridgeException("providerDown", "$providerId returned no home sections.")
+
+            HomePageResult(
+                sections = response.items.map { section -> mapHomeSection(api.name, section) },
+                hasNext = response.hasNext,
+            )
+        }
+
+    override suspend fun search(query: String, providerId: String?): List<MediaItem> =
+        runBridge {
+            val providers = if (providerId != null) {
+                listOf(requireProvider(providerId))
+            } else {
+                APIHolder.allProviders.toList()
+            }
+            if (providers.isEmpty()) {
+                throw BridgeException(
+                    code = "noExtensions",
+                    message = "No CloudStream extensions installed.",
                 )
             }
-        }
-    }
 
-    override fun listProviders(callback: (Result<List<ProviderInfo>>) -> Unit) {
-        scope.launch {
-            runBridge(callback) {
-                val providers = APIHolder.allProviders.toList()
-                if (providers.isEmpty()) {
-                    throw BridgeException(
-                        code = "noExtensions",
-                        message = "No CloudStream extensions installed. Install an extension to browse and stream.",
-                    )
-                }
-                providers.map { api ->
-                    ProviderInfo(
-                        id = api.name,
-                        name = api.name,
-                        lang = api.lang,
-                        supportedTypes = api.supportedTypes.map(::mapTvType),
-                        hasMainPage = api.hasMainPage,
-                        hasQuickSearch = api.hasQuickSearch,
-                    )
+            // Isolate per-provider failures so one dead provider does not break search.
+            withTimeout(SEARCH_TIMEOUT_MS) {
+                coroutineScope {
+                    providers.map { api ->
+                        async {
+                            runCatching {
+                                api.search(query).orEmpty().map { mapSearchResponse(api.name, it) }
+                            }.getOrDefault(emptyList())
+                        }
+                    }.awaitAll().flatten()
                 }
             }
         }
-    }
 
-    override fun getHomeSections(
-        providerId: String,
-        page: Long,
-        callback: (Result<HomePageResult>) -> Unit,
-    ) {
-        scope.launch {
-            runBridge(callback) {
-                val api = requireProvider(providerId)
-                if (!api.hasMainPage || api.mainPage.isEmpty()) {
-                    throw BridgeException("notFound", "$providerId does not expose a home feed.")
-                }
-                val response = withTimeout(HOME_TIMEOUT_MS) {
-                    api.getMainPage(page.toInt().coerceAtLeast(1), api.mainPage.first())
-                } ?: throw BridgeException("providerDown", "$providerId returned no home sections.")
+    override suspend fun loadDetail(mediaId: String): MediaDetail = runBridge {
+        val (providerId, url) = decodeId(mediaId)
+        val api = requireProvider(providerId)
+        val loaded = withTimeout(DETAIL_TIMEOUT_MS) {
+            api.load(url)
+        } ?: throw BridgeException("notFound", "Title could not be loaded from $providerId.")
 
-                HomePageResult(
-                    sections = response.items.map { section -> mapHomeSection(api.name, section) },
-                    hasNext = response.hasNext,
-                )
-            }
+        synchronized(loadedDetails) {
+            loadedDetails[mediaId] = loaded
         }
+        mapLoadResponse(mediaId, api.name, loaded)
     }
 
-    override fun search(
-        query: String,
-        providerId: String?,
-        callback: (Result<List<MediaItem>>) -> Unit,
-    ) {
-        scope.launch {
-            runBridge(callback) {
-                val providers = if (providerId != null) {
-                    listOf(requireProvider(providerId))
-                } else {
-                    APIHolder.allProviders.toList()
-                }
-                if (providers.isEmpty()) {
-                    throw BridgeException(
-                        code = "noExtensions",
-                        message = "No CloudStream extensions installed.",
-                    )
-                }
-
-                // Isolate per-provider failures so one dead provider does not break search.
-                val results = withTimeout(SEARCH_TIMEOUT_MS) {
-                    coroutineScope {
-                        providers.map { api ->
-                            async {
-                                runCatching {
-                                    api.search(query).orEmpty().map { mapSearchResponse(api.name, it) }
-                                }.getOrDefault(emptyList())
-                            }
-                        }.awaitAll().flatten()
-                    }
-                }
-                results
-            }
-        }
-    }
-
-    override fun loadDetail(
-        mediaId: String,
-        callback: (Result<MediaDetail>) -> Unit,
-    ) {
-        scope.launch {
-            runBridge(callback) {
-                val (providerId, url) = decodeId(mediaId)
-                val api = requireProvider(providerId)
-                val loaded = withTimeout(DETAIL_TIMEOUT_MS) {
-                    api.load(url)
-                } ?: throw BridgeException("notFound", "Title could not be loaded from $providerId.")
-
-                loadedDetails[mediaId] = loaded
-                mapLoadResponse(mediaId, api.name, loaded)
-            }
-        }
-    }
-
-    override fun loadSources(
+    override suspend fun loadSources(
         mediaId: String,
         episodeId: String?,
-        callback: (Result<List<StreamSource>>) -> Unit,
-    ) {
-        scope.launch {
-            runBridge(callback) {
-                val (providerId, _) = decodeId(mediaId)
-                val api = requireProvider(providerId)
-                val detail = loadedDetails[mediaId]
-                    ?: throw BridgeException("notFound", "Load title details before requesting sources.")
+    ): List<StreamSource> = runBridge {
+        val (providerId, _) = decodeId(mediaId)
+        val api = requireProvider(providerId)
+        val detail = synchronized(loadedDetails) { loadedDetails[mediaId] }
+            ?: throw BridgeException("notFound", "Load title details before requesting sources.")
 
-                val dataUrl = resolveDataUrl(detail, episodeId)
-                    ?: throw BridgeException("noSources", "No playable episode or stream data found.")
+        val dataUrl = resolveDataUrl(detail, episodeId)
+            ?: throw BridgeException("noSources", "No playable episode or stream data found.")
 
-                val collectedLinks = mutableListOf<ExtractorLink>()
-                val collectedSubs = mutableListOf<SubtitleData>()
+        val collectedLinks = mutableListOf<ExtractorLink>()
+        val collectedSubs = mutableListOf<SubtitleData>()
 
-                val ok = withTimeout(SOURCES_TIMEOUT_MS) {
-                    api.loadLinks(
-                        data = dataUrl,
-                        isCasting = false,
-                        subtitleCallback = { sub ->
-                            synchronized(collectedSubs) {
-                                collectedSubs.add(PlayerSubtitleHelper.getSubtitleData(sub))
-                            }
-                        },
-                        callback = { link ->
-                            synchronized(collectedLinks) {
-                                collectedLinks.add(link)
-                            }
-                        },
-                    )
-                }
+        val ok = withTimeout(SOURCES_TIMEOUT_MS) {
+            api.loadLinks(
+                data = dataUrl,
+                isCasting = false,
+                subtitleCallback = { sub ->
+                    synchronized(collectedSubs) {
+                        collectedSubs.add(PlayerSubtitleHelper.getSubtitleData(sub))
+                    }
+                },
+                callback = { link ->
+                    synchronized(collectedLinks) {
+                        collectedLinks.add(link)
+                    }
+                },
+            )
+        }
 
-                if (!ok || collectedLinks.isEmpty()) {
-                    throw BridgeException("noSources", "No stream sources returned by $providerId.")
-                }
+        if (!ok || collectedLinks.isEmpty()) {
+            throw BridgeException("noSources", "No stream sources returned by $providerId.")
+        }
 
-                val bundleKey = cacheKey(mediaId, episodeId)
-                SceneSourceCache.bundles[bundleKey] = CachedSourceBundle(
-                    mediaId = mediaId,
-                    episodeId = episodeId,
-                    links = collectedLinks.toList(),
-                    subtitles = collectedSubs.toList(),
-                )
+        val bundleKey = cacheKey(mediaId, episodeId)
+        SceneSourceCache.bundles[bundleKey] = CachedSourceBundle(
+            mediaId = mediaId,
+            episodeId = episodeId,
+            links = collectedLinks.toList(),
+            subtitles = collectedSubs.toList(),
+        )
 
-                collectedLinks.mapIndexed { idx, link ->
-                    StreamSource(
-                        id = "$bundleKey#$idx",
-                        name = link.name.ifBlank { link.source },
-                        quality = Qualities.getStringByInt(link.quality).takeIf { it.isNotBlank() },
-                        language = null,
-                        sizeLabel = null,
-                        isDownloadable = !link.isM3u8 && !link.isDash,
-                    )
-                }
-            }
+        collectedLinks.mapIndexed { idx, link ->
+            StreamSource(
+                id = "$bundleKey#$idx",
+                name = link.name.ifBlank { link.source },
+                quality = Qualities.getStringByInt(link.quality).takeIf { it.isNotBlank() },
+                language = null,
+                sizeLabel = null,
+                isDownloadable = !link.isM3u8 && !link.isDash,
+            )
         }
     }
 
-    override fun play(
+    override suspend fun play(
         mediaId: String,
         episodeId: String?,
         sourceId: String?,
         resumePositionMs: Long?,
-        callback: (Result<PlaybackResult>) -> Unit,
-    ) {
+    ): PlaybackResult {
         val bundleKey = cacheKey(mediaId, episodeId)
         val bundle = SceneSourceCache.bundles[bundleKey]
         if (bundle == null || bundle.links.isEmpty()) {
-            callback(
-                Result.failure(
-                    FlutterError("noSources", "Load sources before starting playback.", null),
-                ),
-            )
-            return
+            throw FlutterError("noSources", "Load sources before starting playback.", null)
         }
 
         val selectedIndex = sourceId
@@ -260,17 +228,24 @@ class SceneBridgeImpl(
             putExtra(ScenePlayerActivity.EXTRA_MEDIA_ID, mediaId)
             putExtra(ScenePlayerActivity.EXTRA_EPISODE_ID, episodeId)
         }
-        launchPlayer(intent, callback)
+
+        return suspendCancellableCoroutine { cont ->
+            activity.runOnUiThread {
+                launchPlayer(intent) { res ->
+                    if (!cont.isActive) return@launchPlayer
+                    res.onSuccess { cont.resume(it) }
+                        .onFailure { cont.resumeWithException(it) }
+                }
+            }
+        }
     }
 
-    override fun openLegacyExtensions(callback: (Result<Unit>) -> Unit) {
-        activity.runOnUiThread {
+    override suspend fun openLegacyExtensions() {
+        withContext(Dispatchers.Main) {
             runCatching {
                 activity.startActivity(Intent(activity, MainActivity::class.java))
-            }.onSuccess {
-                callback(Result.success(Unit))
-            }.onFailure { err ->
-                callback(Result.failure(FlutterError("unknown", err.message ?: "Unable to open CloudStream", null)))
+            }.getOrElse { err ->
+                throw FlutterError("unknown", err.message ?: "Unable to open CloudStream", null)
             }
         }
     }
@@ -426,23 +401,20 @@ class SceneBridgeImpl(
     private fun cacheKey(mediaId: String, episodeId: String?): String =
         if (episodeId == null) mediaId else "$mediaId::$episodeId"
 
-    private suspend fun <T> runBridge(
-        callback: (Result<T>) -> Unit,
-        block: suspend () -> T,
-    ) {
-        try {
-            val result = block()
-            callback(Result.success(result))
-        } catch (e: BridgeException) {
-            callback(Result.failure(FlutterError(e.code, e.message, null)))
-        } catch (e: TimeoutCancellationException) {
-            callback(Result.failure(FlutterError("timeout", "Provider timed out.", e.message)))
-        } catch (e: CancellationException) {
-            callback(Result.failure(FlutterError("cancelled", "Request was cancelled.", null)))
-        } catch (e: Throwable) {
-            callback(Result.failure(FlutterError("unknown", e.message ?: "Unexpected core error", null)))
+    private suspend fun <T> runBridge(block: suspend () -> T): T =
+        withContext(Dispatchers.IO) {
+            try {
+                block()
+            } catch (e: BridgeException) {
+                throw FlutterError(e.code, e.message, null)
+            } catch (e: TimeoutCancellationException) {
+                throw FlutterError("timeout", "Provider timed out.", e.message)
+            } catch (e: CancellationException) {
+                throw FlutterError("cancelled", "Request was cancelled.", null)
+            } catch (e: Throwable) {
+                throw FlutterError("unknown", e.message ?: "Unexpected core error", null)
+            }
         }
-    }
 
     private class BridgeException(val code: String, override val message: String) : Exception(message)
 }
