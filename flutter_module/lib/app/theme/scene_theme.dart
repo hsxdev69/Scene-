@@ -1,14 +1,14 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'scene_tokens.dart';
 
 ThemeData buildSceneTheme() {
   final base = ThemeData.dark(useMaterial3: true);
-  final displayStyle = GoogleFonts.archivoBlack(
+  const displayStyle = TextStyle(
     color: SceneColors.cream,
+    fontWeight: FontWeight.w900,
     letterSpacing: -0.5,
   );
-  final bodyTheme = GoogleFonts.interTextTheme(base.textTheme).apply(
+  final bodyTheme = base.textTheme.apply(
     bodyColor: SceneColors.cream,
     displayColor: SceneColors.cream,
   );
@@ -58,7 +58,7 @@ ThemeData buildSceneTheme() {
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(SceneDimens.radiusButton),
         ),
-        textStyle: GoogleFonts.inter(
+        textStyle: const TextStyle(
           fontSize: 15,
           fontWeight: FontWeight.w700,
         ),
