@@ -208,12 +208,14 @@ void main() {
     expect(find.text('Sample Film'), findsWidgets);
 
     // Open Detail -> Play -> Source Picker
+    await tester.ensureVisible(find.text('Sample Film').first);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Sample Film').first);
     await tester.pumpAndSettle();
     expect(find.text('A cinematic test plot.'), findsOneWidget);
     expect(find.textContaining('AniVortex'), findsNothing);
 
-    await tester.tap(find.widgetWithText(ElevatedButton, 'Play').first);
+    await tester.tap(find.text('Play').first);
     await tester.pumpAndSettle();
     expect(find.text('1080p Stream'), findsOneWidget);
 
@@ -230,6 +232,8 @@ void main() {
     expect(find.textContaining('AniVortex'), findsNothing);
     expect(find.textContaining('Extension'), findsNothing);
 
+    await tester.ensureVisible(find.text('Appearance'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Appearance'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Dark Teal'));
