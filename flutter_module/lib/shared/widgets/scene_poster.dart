@@ -4,7 +4,7 @@ import '../../app/theme/scene_tokens.dart';
 import '../../data/bridge/scene_bridge.g.dart';
 
 /// Displays a poster/backdrop image with provider headers, falling back to a
-/// designed typographic title block (never a broken-image icon or provider name).
+/// paperRaised tile with serif initial letter (PRD Section 6).
 class ScenePoster extends StatelessWidget {
   const ScenePoster({
     super.key,
@@ -12,17 +12,18 @@ class ScenePoster extends StatelessWidget {
     this.borderRadius = SceneDimens.radiusPoster,
     this.fit = BoxFit.cover,
     this.alignment = Alignment.topCenter,
-    this.showTitleFallback = true,
+    this.showInitialFallback = true,
   });
 
   final MediaItem item;
   final double borderRadius;
   final BoxFit fit;
   final Alignment alignment;
-  final bool showTitleFallback;
+  final bool showInitialFallback;
 
   @override
   Widget build(BuildContext context) {
+    final p = context.scene;
     final url = item.posterUrl;
     return ClipRRect(
       borderRadius: BorderRadius.circular(borderRadius),
@@ -34,67 +35,295 @@ class ScenePoster extends StatelessWidget {
               alignment: alignment,
               width: double.infinity,
               height: double.infinity,
-              placeholder: (_, __) => Container(color: SceneColors.surface),
-              errorWidget: (_, __, ___) => _TitleBlock(
+              placeholder: (_, __) => Container(color: p.paperRaised),
+              errorWidget: (_, __, ___) => _SerifInitialBlock(
                 item: item,
-                showTitle: showTitleFallback,
+                showInitial: showInitialFallback,
               ),
             )
-          : _TitleBlock(item: item, showTitle: showTitleFallback),
+          : _SerifInitialBlock(
+              item: item,
+              showInitial: showInitialFallback,
+            ),
     );
   }
 }
 
-class _TitleBlock extends StatelessWidget {
-  const _TitleBlock({required this.item, required this.showTitle});
+class _SerifInitialBlock extends StatelessWidget {
+  const _SerifInitialBlock({required this.item, required this.showInitial});
 
   final MediaItem item;
-  final bool showTitle;
-
-  String get _typeLabel => switch (item.type) {
-        MediaType.movie => 'MOVIE',
-        MediaType.tv => 'SERIES',
-        MediaType.anime => 'ANIME',
-        MediaType.live => 'LIVE',
-        MediaType.other => 'TITLE',
-      };
+  final bool showInitial;
 
   @override
   Widget build(BuildContext context) {
+    final p = context.scene;
+    final initial =
+        item.title.trim().isNotEmpty ? item.title.trim()[0].toUpperCase() : 'S';
     return Container(
       width: double.infinity,
       height: double.infinity,
-      color: SceneColors.surfaceRaised,
-      padding: const EdgeInsets.all(12),
-      child: showTitle
+      decoration: BoxDecoration(
+        color: p.paperRaised,
+        border: Border.all(color: p.hairline),
+      ),
+      padding: const EdgeInsets.all(10),
+      child: showInitial
           ? Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.end,
+              mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Text(
-                  _typeLabel,
-                  style: const TextStyle(
-                    color: SceneColors.butter,
-                    fontSize: 10,
+                  initial,
+                  style: TextStyle(
+                    fontFamily: 'serif',
+                    fontSize: 32,
                     fontWeight: FontWeight.w700,
-                    letterSpacing: 1.2,
+                    color: p.cinemaRed,
                   ),
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: 6),
                 Text(
                   item.title,
-                  maxLines: 3,
+                  maxLines: 2,
+                  textAlign: TextAlign.center,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: SceneColors.cream,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 13,
-                    height: 1.15,
+                  style: TextStyle(
+                    fontFamily: 'serif',
+                    color: p.ink,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 12,
                   ),
                 ),
               ],
             )
           : const SizedBox.shrink(),
+    );
+  }
+}
+
+/// 2:3 PosterCard matching 02-home.png / 03-browse.png.
+class PosterCard extends StatelessWidget {
+  const PosterCard({
+    super.key,
+    required this.item,
+    required this.onTap,
+    this.rank,
+    this.isSaved = false,
+    this.onToggleSave,
+    this.heroTag,
+  });
+
+  final MediaItem item;
+  final VoidCallback onTap;
+  final int? rank;
+  final bool isSaved;
+  final VoidCallback? onToggleSave;
+  final String? heroTag;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.scene;
+    final meta = buildMetaTokens(year: item.year, type: item.type);
+    Widget poster = ScenePoster(item: item);
+    if (heroTag != null) {
+      poster = Hero(tag: heroTag!, child: poster);
+    }
+
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(SceneDimens.radiusPoster),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Container(
+                  decoration: BoxDecoration(
+                    borderRadius:
+                        BorderRadius.circular(SceneDimens.radiusPoster),
+                    boxShadow: const [SceneDimens.warmShadow],
+                  ),
+                  child: poster,
+                ),
+                if (rank != null)
+                  Positioned(
+                    top: 6,
+                    left: 6,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: p.paperRaised,
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(color: p.hairline),
+                      ),
+                      child: Text(
+                        'No. $rank',
+                        style: TextStyle(
+                          color: p.ink,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+                if (onToggleSave != null)
+                  Positioned(
+                    top: 6,
+                    right: 6,
+                    child: GestureDetector(
+                      onTap: onToggleSave,
+                      child: Container(
+                        width: 28,
+                        height: 28,
+                        decoration: BoxDecoration(
+                          color: p.paperRaised.withValues(alpha: 0.92),
+                          shape: BoxShape.circle,
+                          border: Border.all(color: p.hairline),
+                        ),
+                        child: Icon(
+                          isSaved ? Icons.check_rounded : Icons.add_rounded,
+                          size: 16,
+                          color: isSaved ? p.cinemaRed : p.ink,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            item.title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontFamily: 'serif',
+              color: p.ink,
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          if (meta.isNotEmpty)
+            Text(
+              meta.join(' • '),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    fontSize: 11,
+                  ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// TicketCard for Continue Watching (02-home.png).
+class TicketCard extends StatelessWidget {
+  const TicketCard({
+    super.key,
+    required this.item,
+    required this.progress,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  final MediaItem item;
+  final double progress;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.scene;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(SceneDimens.radiusCard),
+      child: Container(
+        width: 224,
+        decoration: BoxDecoration(
+          color: p.paperRaised,
+          borderRadius: BorderRadius.circular(SceneDimens.radiusCard),
+          border: Border.all(color: p.hairline),
+          boxShadow: const [SceneDimens.warmShadow],
+        ),
+        padding: const EdgeInsets.all(8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: SizedBox(
+                height: 106,
+                width: double.infinity,
+                child: ScenePoster(item: item, borderRadius: 10),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        item.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontFamily: 'serif',
+                          color: p.ink,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              fontSize: 11,
+                            ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Container(
+                  width: 32,
+                  height: 32,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(color: p.hairline),
+                    color: p.paper,
+                  ),
+                  child: Icon(
+                    Icons.play_arrow_rounded,
+                    color: p.ink,
+                    size: 18,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(99),
+              child: LinearProgressIndicator(
+                value: progress.clamp(0.05, 1.0),
+                minHeight: 3,
+                backgroundColor: p.hairline,
+                valueColor: AlwaysStoppedAnimation<Color>(p.cinemaRed),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -108,18 +337,22 @@ List<String> buildMetaTokens({
 }) {
   final tokens = <String>[];
   if (year != null && year > 1900) tokens.add('$year');
-  if (durationMin != null && durationMin > 0) tokens.add('${durationMin}m');
-  if (score != null && score > 0) {
-    tokens.add('★ ${score.clamp(0, 10).toStringAsFixed(1)}');
-  }
   if (type != null) {
     tokens.add(switch (type) {
       MediaType.movie => 'Movie',
       MediaType.tv => 'Series',
       MediaType.anime => 'Anime',
       MediaType.live => 'Live',
-      MediaType.other => 'Title',
+      MediaType.other => 'Film',
     });
+  }
+  if (durationMin != null && durationMin > 0) {
+    final h = durationMin ~/ 60;
+    final m = durationMin % 60;
+    tokens.add(h > 0 ? '${h}H ${m}M' : '${m}M');
+  }
+  if (score != null && score > 0) {
+    tokens.add('★ ${score.clamp(0, 10).toStringAsFixed(1)}');
   }
   return tokens;
 }

@@ -1,28 +1,49 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../app/theme/scene_tokens.dart';
-import '../../data/bridge/bridge_error.dart';
-import '../../data/bridge/scene_bridge.g.dart';
 import '../../data/catalogue/catalogue_repository.dart';
+import '../../shared/widgets/scene_components.dart';
 import '../../shared/widgets/scene_poster.dart';
 import '../detail/detail_screen.dart';
 
 class SearchScreen extends ConsumerStatefulWidget {
-  const SearchScreen({super.key, required this.sections});
+  const SearchScreen({super.key, this.initialQuery});
 
-  final List<HomeSection> sections;
+  final String? initialQuery;
 
   @override
   ConsumerState<SearchScreen> createState() => _SearchScreenState();
 }
 
 class _SearchScreenState extends ConsumerState<SearchScreen> {
-  final _controller = TextEditingController();
+  static const List<String> _filters = <String>['All', 'Movies', 'Series'];
+  static const List<String> _trending = <String>[
+    'Dune',
+    'Interstellar',
+    'Breaking Bad',
+    'Blade Runner',
+    'Severance',
+    'Spider-Man',
+  ];
+
+  late final TextEditingController _controller;
   Timer? _debounce;
-  List<MediaItem>? _results;
-  bool _loading = false;
-  String? _error;
+  String _filter = 'All';
+  List<MediaItem> _results = const <MediaItem>[];
+  bool _searching = false;
+  bool _hasSearched = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initialQuery ?? '');
+    if ((widget.initialQuery ?? '').trim().isNotEmpty) {
+      _runSearch(widget.initialQuery!.trim());
+    }
+  }
 
   @override
   void dispose() {
@@ -31,224 +52,305 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     super.dispose();
   }
 
-  void _onQueryChanged(String value) {
+  void _onChanged(String value) {
     _debounce?.cancel();
-    final trimmed = value.trim();
-    if (trimmed.isEmpty) {
+    final q = value.trim();
+    if (q.isEmpty) {
       setState(() {
-        _results = null;
-        _error = null;
-        _loading = false;
+        _results = const <MediaItem>[];
+        _searching = false;
+        _hasSearched = false;
       });
       return;
     }
-    _debounce = Timer(const Duration(milliseconds: 300), () {
-      _executeSearch(trimmed);
+    _debounce = Timer(const Duration(milliseconds: 360), () {
+      _runSearch(q);
     });
   }
 
-  Future<void> _executeSearch(String query) async {
+  Future<void> _runSearch(String query) async {
+    final trimmed = query.trim();
+    if (trimmed.isEmpty) return;
     setState(() {
-      _loading = true;
-      _error = null;
+      _searching = true;
+      _hasSearched = true;
     });
-    ref.read(searchHistoryProvider.notifier).update((list) {
-      final next = [query, ...list.where((q) => q != query)];
-      return next.take(8).toList();
-    });
+    ref.read(searchHistoryProvider.notifier).add(trimmed);
     try {
       final items =
-          await ref.read(catalogueRepositoryProvider).search(query);
+          await ref.read(catalogueRepositoryProvider).search(trimmed);
       if (!mounted) return;
       setState(() {
         _results = items;
-        _loading = false;
+        _searching = false;
       });
-    } on BridgeError catch (e) {
+    } catch (_) {
       if (!mounted) return;
       setState(() {
-        _error = e.humanMessage;
-        _loading = false;
+        _results = const <MediaItem>[];
+        _searching = false;
       });
     }
   }
 
+  List<MediaItem> _filteredResults() {
+    if (_filter == 'All') return _results;
+    return _results.where((item) {
+      final t = (item.type ?? '').toLowerCase();
+      if (_filter == 'Movies') {
+        return t.contains('movie') || t.isEmpty;
+      }
+      return t.contains('tv') || t.contains('series') || t.contains('anime');
+    }).toList();
+  }
+
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
+    final scene = context.scene;
     final history = ref.watch(searchHistoryProvider);
-    final trending = widget.sections.isNotEmpty
-        ? widget.sections.first.items.take(12).toList()
-        : <MediaItem>[];
+    final filtered = _filteredResults();
+    final canPop = Navigator.of(context).canPop();
 
-    return SafeArea(
-      child: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              SceneDimens.screenPadding,
-              16,
-              SceneDimens.screenPadding,
-              12,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Search', style: textTheme.displayMedium),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: _controller,
-                  onChanged: _onQueryChanged,
-                  onSubmitted: (v) {
-                    if (v.trim().isNotEmpty) _executeSearch(v.trim());
-                  },
-                  style: const TextStyle(color: SceneColors.cream),
-                  decoration: InputDecoration(
-                    hintText: 'Movies, series, anime…',
-                    hintStyle: const TextStyle(color: SceneColors.creamMuted),
-                    filled: true,
-                    fillColor: SceneColors.surface,
-                    prefixIcon: const Icon(
-                      Icons.search_rounded,
-                      color: SceneColors.creamMuted,
-                    ),
-                    suffixIcon: _controller.text.isNotEmpty
-                        ? IconButton(
-                            icon: const Icon(
-                              Icons.clear_rounded,
-                              color: SceneColors.creamMuted,
-                            ),
-                            onPressed: () {
-                              _controller.clear();
-                              _onQueryChanged('');
-                            },
-                          )
-                        : null,
-                    border: OutlineInputBorder(
-                      borderRadius:
-                          BorderRadius.circular(SceneDimens.radiusButton),
-                      borderSide: BorderSide.none,
+    return Scaffold(
+      backgroundColor: scene.paper,
+      body: SafeArea(
+        child: Column(
+          children: <Widget>[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 14, 14, 10),
+              child: Row(
+                children: <Widget>[
+                  Expanded(
+                    child: SceneSearchBar(
+                      controller: _controller,
+                      autofocus: canPop,
+                      hintText: 'Search movies, series, cast…',
+                      onChanged: _onChanged,
+                      onSubmitted: _runSearch,
+                      onClear: () {
+                        _controller.clear();
+                        _onChanged('');
+                      },
                     ),
                   ),
-                ),
-              ],
+                  if (canPop) ...<Widget>[
+                    const SizedBox(width: 6),
+                    TextButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      child: Text(
+                        'Cancel',
+                        style: TextStyle(
+                          color: scene.cinemaRed,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
             ),
-          ),
-          Expanded(
-            child: _loading
-                ? const Center(
-                    child: CircularProgressIndicator(color: SceneColors.butter),
-                  )
-                : _error != null
-                    ? Center(child: Text(_error!, style: textTheme.bodyMedium))
-                    : _results != null
-                        ? _results!.isEmpty
-                            ? Center(
-                                child: Text(
-                                  'No titles matched your search.',
-                                  style: textTheme.bodyMedium,
-                                ),
-                              )
-                            : GridView.builder(
-                                padding: const EdgeInsets.all(
-                                  SceneDimens.screenPadding,
-                                ),
-                                itemCount: _results!.length,
-                                gridDelegate:
-                                    const SliverGridDelegateWithFixedCrossAxisCount(
-                                  crossAxisCount: 3,
-                                  childAspectRatio: 0.62,
-                                  crossAxisSpacing: 10,
-                                  mainAxisSpacing: 12,
-                                ),
-                                itemBuilder: (_, idx) {
-                                  final item = _results![idx];
-                                  return _SearchTile(item: item);
-                                },
-                              )
-                        : ListView(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: SceneDimens.screenPadding,
-                            ),
-                            children: [
-                              if (history.isNotEmpty) ...[
-                                Text('Recent', style: textTheme.titleLarge),
-                                const SizedBox(height: 8),
-                                Wrap(
-                                  spacing: 8,
-                                  children: history
-                                      .map(
-                                        (q) => ActionChip(
-                                          label: Text(q),
-                                          backgroundColor:
-                                              SceneColors.surfaceRaised,
-                                          labelStyle: const TextStyle(
-                                            color: SceneColors.cream,
+            SizedBox(
+              height: 44,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                itemCount: _filters.length,
+                separatorBuilder: (_, __) => const SizedBox(width: 8),
+                itemBuilder: (_, i) {
+                  final label = _filters[i];
+                  return SceneChip(
+                    label: label,
+                    selected: _filter == label,
+                    onTap: () => setState(() => _filter = label),
+                  );
+                },
+              ),
+            ),
+            const SizedBox(height: 8),
+            Expanded(
+              child: _searching
+                  ? ListView.separated(
+                      padding: const EdgeInsets.all(20),
+                      itemCount: 6,
+                      separatorBuilder: (_, __) => const SizedBox(height: 12),
+                      itemBuilder: (_, __) => const SkeletonBox(
+                        height: 84,
+                        radius: SceneDimens.radiusMd,
+                      ),
+                    )
+                  : _hasSearched
+                      ? filtered.isEmpty
+                          ? Padding(
+                              padding: const EdgeInsets.all(20),
+                              child: SceneEmptyState(
+                                icon: Icons.search_off_rounded,
+                                title: 'No matches found',
+                                subtitle:
+                                    'Try a shorter title or switch the filter to All.',
+                              ),
+                            )
+                          : ListView.separated(
+                              padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
+                              itemCount: filtered.length,
+                              separatorBuilder: (_, __) =>
+                                  Divider(color: scene.hairline, height: 18),
+                              itemBuilder: (_, i) {
+                                final item = filtered[i];
+                                final meta = buildMetaTokens(item).join(' • ');
+                                return InkWell(
+                                  borderRadius: BorderRadius.circular(
+                                      SceneDimens.radiusSm),
+                                  onTap: () {
+                                    Navigator.of(context).push(
+                                      MaterialPageRoute<void>(
+                                        builder: (_) => DetailScreen(item: item),
+                                      ),
+                                    );
+                                  },
+                                  child: Padding(
+                                    padding:
+                                        const EdgeInsets.symmetric(vertical: 4),
+                                    child: Row(
+                                      children: <Widget>[
+                                        ScenePoster(
+                                          title: item.title,
+                                          posterUrl: item.posterUrl,
+                                          width: 48,
+                                          height: 72,
+                                          borderRadius: SceneDimens.radiusSm,
+                                        ),
+                                        const SizedBox(width: 14),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: <Widget>[
+                                              Text(
+                                                item.title,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                  fontFamily: 'serif',
+                                                  fontSize: 16,
+                                                  fontWeight: FontWeight.w700,
+                                                  color: scene.ink,
+                                                ),
+                                              ),
+                                              const SizedBox(height: 4),
+                                              Text(
+                                                meta.isNotEmpty
+                                                    ? meta
+                                                    : (item.type ?? 'Film'),
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                  fontSize: 12,
+                                                  color: scene.inkMuted,
+                                                ),
+                                              ),
+                                            ],
                                           ),
-                                          onPressed: () {
-                                            _controller.text = q;
-                                            _executeSearch(q);
+                                        ),
+                                        Icon(
+                                          Icons.chevron_right_rounded,
+                                          color: scene.cinemaRed,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                );
+                              },
+                            )
+                      : ListView(
+                          padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+                          children: <Widget>[
+                            if (history.isNotEmpty) ...<Widget>[
+                              SectionHeader(
+                                title: 'Recent searches',
+                                trailing: 'Clear all',
+                                onTrailingTap: () => ref
+                                    .read(searchHistoryProvider.notifier)
+                                    .clear(),
+                              ),
+                              const SizedBox(height: 12),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                children: history
+                                    .map(
+                                      (q) => SceneChip(
+                                        label: q,
+                                        onTap: () {
+                                          _controller.text = q;
+                                          _runSearch(q);
+                                        },
+                                      ),
+                                    )
+                                    .toList(),
+                              ),
+                              const SizedBox(height: 24),
+                            ],
+                            const SectionHeader(title: 'Trending searches'),
+                            const SizedBox(height: 10),
+                            Container(
+                              decoration: BoxDecoration(
+                                color: scene.paperRaised,
+                                borderRadius:
+                                    BorderRadius.circular(SceneDimens.radiusMd),
+                                border: Border.all(color: scene.hairline),
+                              ),
+                              child: Column(
+                                children: List<Widget>.generate(
+                                  _trending.length,
+                                  (i) {
+                                    final term = _trending[i];
+                                    return Column(
+                                      children: <Widget>[
+                                        ListTile(
+                                          dense: true,
+                                          leading: Text(
+                                            '0${i + 1}',
+                                            style: TextStyle(
+                                              fontFamily: 'serif',
+                                              fontWeight: FontWeight.w700,
+                                              color: scene.cinemaRed,
+                                            ),
+                                          ),
+                                          title: Text(
+                                            term,
+                                            style: TextStyle(
+                                              fontWeight: FontWeight.w600,
+                                              color: scene.ink,
+                                            ),
+                                          ),
+                                          trailing: Icon(
+                                            Icons.north_west_rounded,
+                                            size: 16,
+                                            color: scene.inkMuted,
+                                          ),
+                                          onTap: () {
+                                            _controller.text = term;
+                                            _runSearch(term);
                                           },
                                         ),
-                                      )
-                                      .toList(),
+                                        if (i < _trending.length - 1)
+                                          Divider(
+                                            height: 1,
+                                            indent: 16,
+                                            endIndent: 16,
+                                            color: scene.hairline,
+                                          ),
+                                      ],
+                                    );
+                                  },
                                 ),
-                                const SizedBox(height: 20),
-                              ],
-                              if (trending.isNotEmpty) ...[
-                                Text('Trending Now', style: textTheme.titleLarge),
-                                const SizedBox(height: 12),
-                                GridView.builder(
-                                  shrinkWrap: true,
-                                  physics: const NeverScrollableScrollPhysics(),
-                                  itemCount: trending.length,
-                                  gridDelegate:
-                                      const SliverGridDelegateWithFixedCrossAxisCount(
-                                    crossAxisCount: 3,
-                                    childAspectRatio: 0.62,
-                                    crossAxisSpacing: 10,
-                                    mainAxisSpacing: 12,
-                                  ),
-                                  itemBuilder: (_, idx) =>
-                                      _SearchTile(item: trending[idx]),
-                                ),
-                              ],
-                            ],
-                          ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _SearchTile extends StatelessWidget {
-  const _SearchTile({required this.item});
-
-  final MediaItem item;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(SceneDimens.radiusPoster),
-      onTap: () => Navigator.of(context).push(
-        MaterialPageRoute<void>(builder: (_) => DetailScreen(item: item)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(child: ScenePoster(item: item)),
-          const SizedBox(height: 6),
-          Text(
-            item.title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: SceneColors.cream,
-                  fontWeight: FontWeight.w600,
-                ),
-          ),
-        ],
+                              ),
+                            ),
+                          ],
+                        ),
+            ),
+          ],
+        ),
       ),
     );
   }

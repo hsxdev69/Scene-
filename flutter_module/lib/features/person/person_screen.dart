@@ -5,6 +5,7 @@ import '../../app/theme/scene_tokens.dart';
 import '../../data/bridge/bridge_error.dart';
 import '../../data/bridge/scene_bridge.g.dart';
 import '../../data/catalogue/catalogue_repository.dart';
+import '../../shared/widgets/scene_components.dart';
 import '../../shared/widgets/scene_poster.dart';
 import '../detail/detail_screen.dart';
 
@@ -52,17 +53,19 @@ class _PersonScreenState extends ConsumerState<PersonScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.scene;
     final textTheme = Theme.of(context).textTheme;
     final initial = widget.actor.name.isNotEmpty
         ? widget.actor.name[0].toUpperCase()
         : '?';
 
     return Scaffold(
-      backgroundColor: SceneColors.bg,
+      backgroundColor: p.paper,
       appBar: AppBar(
-        backgroundColor: SceneColors.bg,
-        foregroundColor: SceneColors.cream,
-        title: Text(widget.actor.name),
+        backgroundColor: p.paper,
+        foregroundColor: p.ink,
+        elevation: 0,
+        title: Text(widget.actor.name, style: textTheme.titleLarge),
       ),
       body: CustomScrollView(
         slivers: [
@@ -73,7 +76,7 @@ class _PersonScreenState extends ConsumerState<PersonScreen> {
                 children: [
                   CircleAvatar(
                     radius: 34,
-                    backgroundColor: SceneColors.surfaceRaised,
+                    backgroundColor: p.paperRaised,
                     backgroundImage: widget.actor.imageUrl != null &&
                             widget.actor.imageUrl!.isNotEmpty
                         ? CachedNetworkImageProvider(widget.actor.imageUrl!)
@@ -82,8 +85,11 @@ class _PersonScreenState extends ConsumerState<PersonScreen> {
                             widget.actor.imageUrl!.isEmpty)
                         ? Text(
                             initial,
-                            style: textTheme.titleLarge?.copyWith(
-                              color: SceneColors.butter,
+                            style: TextStyle(
+                              fontFamily: 'serif',
+                              color: p.cinemaRed,
+                              fontSize: 24,
+                              fontWeight: FontWeight.w700,
                             ),
                           )
                         : null,
@@ -96,7 +102,7 @@ class _PersonScreenState extends ConsumerState<PersonScreen> {
                         Text(widget.actor.name, style: textTheme.titleLarge),
                         const SizedBox(height: 4),
                         Text(
-                          'Search results for "${widget.actor.name}"',
+                          'Titles matching "${widget.actor.name}"',
                           style: textTheme.bodySmall,
                         ),
                       ],
@@ -107,25 +113,28 @@ class _PersonScreenState extends ConsumerState<PersonScreen> {
             ),
           ),
           if (_loading)
-            const SliverFillRemaining(
+            SliverFillRemaining(
               hasScrollBody: false,
               child: Center(
-                child: CircularProgressIndicator(color: SceneColors.butter),
+                child: CircularProgressIndicator(color: p.cinemaRed),
               ),
             )
           else if (_error != null)
             SliverFillRemaining(
               hasScrollBody: false,
-              child: Center(child: Text(_error!, style: textTheme.bodyMedium)),
+              child: SceneEmptyState(
+                icon: Icons.error_outline_rounded,
+                title: _error!,
+                actionLabel: 'Retry',
+                onAction: _loadMore,
+              ),
             )
           else if (_results.isEmpty)
-            SliverFillRemaining(
+            const SliverFillRemaining(
               hasScrollBody: false,
-              child: Center(
-                child: Text(
-                  'No matching titles found.',
-                  style: textTheme.bodyMedium,
-                ),
+              child: SceneEmptyState(
+                icon: Icons.movie_outlined,
+                title: 'No matching titles found.',
               ),
             )
           else
@@ -137,29 +146,12 @@ class _PersonScreenState extends ConsumerState<PersonScreen> {
                 delegate: SliverChildBuilderDelegate(
                   (ctx, idx) {
                     final item = _results[idx];
-                    return InkWell(
-                      borderRadius:
-                          BorderRadius.circular(SceneDimens.radiusPoster),
+                    return PosterCard(
+                      item: item,
                       onTap: () => Navigator.of(context).push(
                         MaterialPageRoute<void>(
                           builder: (_) => DetailScreen(item: item),
                         ),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(child: ScenePoster(item: item)),
-                          const SizedBox(height: 6),
-                          Text(
-                            item.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: textTheme.bodySmall?.copyWith(
-                              color: SceneColors.cream,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ],
                       ),
                     );
                   },
@@ -167,9 +159,9 @@ class _PersonScreenState extends ConsumerState<PersonScreen> {
                 ),
                 gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: 3,
-                  childAspectRatio: 0.62,
-                  crossAxisSpacing: 10,
-                  mainAxisSpacing: 12,
+                  childAspectRatio: 0.58,
+                  crossAxisSpacing: 12,
+                  mainAxisSpacing: 14,
                 ),
               ),
             ),

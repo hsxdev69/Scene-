@@ -181,7 +181,8 @@ void main() {
     expect(find.textContaining('Extension'), findsNothing);
   });
 
-  testWidgets('Stage -> Browse -> Detail -> Source picker without AniVortex UI',
+  testWidgets(
+      'Cream VHS Home -> Browse -> Detail -> Source picker -> Profile Appearance toggle',
       (tester) async {
     await tester.pumpWidget(
       ProviderScope(
@@ -195,14 +196,15 @@ void main() {
     );
     await tester.pumpAndSettle(const Duration(seconds: 4));
 
-    // Stage renders title uppercase and hides provider name
-    expect(find.text('SAMPLE FILM'), findsOneWidget);
+    // Cream VHS Home renders title and hides provider name
+    expect(find.text('Sample Film'), findsWidgets);
     expect(find.textContaining('AniVortex'), findsNothing);
+    expect(find.textContaining('Extension'), findsNothing);
 
-    // Switch to Browse mode
+    // Switch to Browse tab
     await tester.tap(find.text('Browse'));
     await tester.pumpAndSettle();
-    expect(find.text('Trending'), findsOneWidget);
+    expect(find.text('Browse by Mood'), findsOneWidget);
     expect(find.text('Sample Film'), findsWidgets);
 
     // Open Detail -> Play -> Source Picker
@@ -211,8 +213,27 @@ void main() {
     expect(find.text('A cinematic test plot.'), findsOneWidget);
     expect(find.textContaining('AniVortex'), findsNothing);
 
-    await tester.tap(find.widgetWithText(FilledButton, 'Play'));
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Play').first);
     await tester.pumpAndSettle();
     expect(find.text('1080p Stream'), findsOneWidget);
+
+    // Close source picker & go back to shell
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    // Switch to Profile tab & toggle Appearance to Dark Teal
+    await tester.tap(find.text('Profile'));
+    await tester.pumpAndSettle();
+    expect(find.text('Cream Paper'), findsOneWidget);
+    expect(find.textContaining('AniVortex'), findsNothing);
+    expect(find.textContaining('Extension'), findsNothing);
+
+    await tester.tap(find.text('Appearance'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Dark Teal'));
+    await tester.pumpAndSettle();
+    expect(find.text('Dark Teal'), findsOneWidget);
   });
 }

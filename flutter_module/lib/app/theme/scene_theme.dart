@@ -1,78 +1,122 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../data/bridge/scene_bridge_client.dart';
 import 'scene_tokens.dart';
 
-ThemeData buildSceneTheme() {
-  final base = ThemeData.dark(useMaterial3: true);
-  const displayStyle = TextStyle(
-    color: SceneColors.cream,
-    fontWeight: FontWeight.w900,
-    letterSpacing: -0.5,
+ThemeData buildSceneTheme([ScenePalette palette = ScenePalette.cream]) {
+  final base = palette.isDark
+      ? ThemeData.dark(useMaterial3: true)
+      : ThemeData.light(useMaterial3: true);
+
+  final serifDisplay = TextStyle(
+    fontFamily: 'serif',
+    color: palette.ink,
+    fontWeight: FontWeight.w600,
+    letterSpacing: -0.4,
   );
+
   final bodyTheme = base.textTheme.apply(
-    bodyColor: SceneColors.cream,
-    displayColor: SceneColors.cream,
+    bodyColor: palette.ink,
+    displayColor: palette.ink,
   );
 
   return base.copyWith(
-    scaffoldBackgroundColor: SceneColors.bg,
-    colorScheme: const ColorScheme.dark(
-      surface: SceneColors.surface,
-      primary: SceneColors.butter,
-      onPrimary: SceneColors.bg,
-      secondary: SceneColors.coral,
-      onSecondary: SceneColors.bg,
-      error: SceneColors.danger,
-      onError: SceneColors.cream,
-      onSurface: SceneColors.cream,
+    scaffoldBackgroundColor: palette.paper,
+    extensions: [palette],
+    colorScheme: ColorScheme(
+      brightness: palette.isDark ? Brightness.dark : Brightness.light,
+      primary: palette.cinemaRed,
+      onPrimary: Colors.white,
+      secondary: palette.cinemaRed,
+      onSecondary: Colors.white,
+      error: palette.cinemaRed,
+      onError: Colors.white,
+      surface: palette.paperRaised,
+      onSurface: palette.ink,
     ),
+    dividerColor: palette.hairline,
     textTheme: bodyTheme.copyWith(
-      displayLarge: displayStyle.copyWith(fontSize: 44, height: 0.96),
-      displayMedium: displayStyle.copyWith(fontSize: 32, height: 1.05),
-      titleLarge: bodyTheme.titleLarge?.copyWith(
-        fontSize: 20,
-        fontWeight: FontWeight.w600,
-        color: SceneColors.cream,
-      ),
+      displayLarge: serifDisplay.copyWith(fontSize: 34, height: 38 / 34),
+      displayMedium: serifDisplay.copyWith(fontSize: 28, height: 32 / 28),
+      headlineSmall: serifDisplay.copyWith(fontSize: 24, height: 28 / 24),
+      titleLarge: serifDisplay.copyWith(fontSize: 20, height: 24 / 20),
+      titleMedium: serifDisplay.copyWith(fontSize: 16, height: 20 / 16),
       bodyLarge: bodyTheme.bodyLarge?.copyWith(
-        fontSize: 16,
-        color: SceneColors.cream,
+        fontSize: 15,
+        height: 21 / 15,
+        color: palette.ink,
       ),
       bodyMedium: bodyTheme.bodyMedium?.copyWith(
-        fontSize: 15,
-        color: SceneColors.creamMuted,
+        fontSize: 14,
+        height: 20 / 14,
+        color: palette.inkMuted,
       ),
       bodySmall: bodyTheme.bodySmall?.copyWith(
         fontSize: 13,
-        color: SceneColors.creamMuted,
+        height: 17 / 13,
+        color: palette.inkMuted,
       ),
       labelSmall: bodyTheme.labelSmall?.copyWith(
-        fontSize: 12,
-        color: SceneColors.creamMuted,
+        fontSize: 11,
+        height: 14 / 11,
+        fontWeight: FontWeight.w600,
+        letterSpacing: 2.2,
+        color: palette.inkMuted,
       ),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        backgroundColor: SceneColors.butter,
-        foregroundColor: SceneColors.bg,
-        minimumSize: const Size(double.infinity, 52),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(SceneDimens.radiusButton),
-        ),
+        backgroundColor: palette.cinemaRed,
+        foregroundColor: Colors.white,
+        minimumSize: const Size(0, 52),
+        shape: const StadiumBorder(),
         textStyle: const TextStyle(
           fontSize: 15,
-          fontWeight: FontWeight.w700,
+          fontWeight: FontWeight.w600,
         ),
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
-        foregroundColor: SceneColors.cream,
-        side: const BorderSide(color: SceneColors.surfaceRaised, width: 1.5),
-        minimumSize: const Size(double.infinity, 52),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(SceneDimens.radiusButton),
+        foregroundColor: palette.ink,
+        side: BorderSide(color: palette.hairline, width: 1.2),
+        minimumSize: const Size(0, 52),
+        shape: const StadiumBorder(),
+        textStyle: const TextStyle(
+          fontSize: 15,
+          fontWeight: FontWeight.w600,
         ),
       ),
     ),
   );
 }
+
+class AppearanceNotifier extends StateNotifier<SceneAppearance> {
+  AppearanceNotifier(this._bridge) : super(SceneAppearance.cream) {
+    _load();
+  }
+
+  final SceneBridgeClient _bridge;
+  static const _cacheKey = 'scene_appearance_v1';
+
+  Future<void> _load() async {
+    try {
+      final raw = await _bridge.readCache(_cacheKey);
+      if (raw == 'teal') {
+        state = SceneAppearance.teal;
+      }
+    } catch (_) {}
+  }
+
+  Future<void> setAppearance(SceneAppearance mode) async {
+    state = mode;
+    try {
+      await _bridge.writeCache(_cacheKey, mode.name);
+    } catch (_) {}
+  }
+}
+
+final appearanceProvider =
+    StateNotifierProvider<AppearanceNotifier, SceneAppearance>(
+  (ref) => AppearanceNotifier(ref.watch(sceneBridgeClientProvider)),
+);

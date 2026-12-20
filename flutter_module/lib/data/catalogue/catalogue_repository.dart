@@ -9,8 +9,57 @@ class _CacheEntry<T> {
   final DateTime fetchedAt;
 }
 
+class ContinueWatchingEntry {
+  const ContinueWatchingEntry({
+    required this.item,
+    required this.positionMs,
+    required this.durationMs,
+    this.episodeId,
+  });
+
+  final MediaItem item;
+  final int positionMs;
+  final int durationMs;
+  final String? episodeId;
+
+  double get progress =>
+      durationMs > 0 ? (positionMs / durationMs).clamp(0.0, 1.0) : 0.1;
+
+  String get remainingLabel {
+    if (durationMs <= 0) return 'Resume';
+    final leftMin = ((durationMs - positionMs) / 60000).round().clamp(1, 999);
+    return '${leftMin}m left';
+  }
+}
+
+class JournalEntry {
+  const JournalEntry({
+    required this.item,
+    required this.rating,
+    required this.review,
+    required this.watchedAt,
+  });
+
+  final MediaItem item;
+  final double rating;
+  final String review;
+  final DateTime watchedAt;
+}
+
+class UserProfile {
+  const UserProfile({
+    required this.name,
+    required this.email,
+    required this.isGuest,
+  });
+
+  final String name;
+  final String email;
+  final bool isGuest;
+}
+
 /// Catalogue layer over the Pigeon bridge: handles disk + memory caching,
-/// Stage queue selection, deduplication, and ranking.
+/// Stage/Shelf queue selection, deduplication, and ranking.
 class CatalogueRepository {
   CatalogueRepository(this._bridge);
 
@@ -25,7 +74,6 @@ class CatalogueRepository {
   final Map<String, _CacheEntry<MediaDetail>> _detailCache = {};
   final Map<String, List<MediaItem>> _searchCache = {};
 
-  /// Reads persisted home sections immediately for instant cold-start Stage.
   Future<List<HomeSection>> getCachedHomeSections() async {
     if (_homeCache != null) return _homeCache!.value;
     try {
@@ -118,9 +166,7 @@ class CatalogueRepository {
       try {
         final res = await _bridge.getHomeSections(p.id, page: 1);
         sections.addAll(res.sections);
-      } catch (_) {
-        // Isolate per-provider home failures.
-      }
+      } catch (_) {}
     }
 
     if (sections.isNotEmpty) {
@@ -222,11 +268,20 @@ final catalogueRepositoryProvider = Provider<CatalogueRepository>(
   (ref) => CatalogueRepository(ref.watch(sceneBridgeClientProvider)),
 );
 
-/// Local My List (in-memory for Phase 2; persisted in Drift in Phase 3).
 final myListProvider = StateProvider<Map<String, MediaItem>>((ref) => {});
-
-/// Titles marked "Not interested" in Stage.
+final watchedListProvider = StateProvider<Map<String, MediaItem>>((ref) => {});
+final continueWatchingProvider =
+    StateProvider<List<ContinueWatchingEntry>>((ref) => const []);
+final journalProvider = StateProvider<List<JournalEntry>>((ref) => const []);
 final stageExcludedProvider = StateProvider<Set<String>>((ref) => {});
-
-/// Recent search queries.
-final searchHistoryProvider = StateProvider<List<String>>((ref) => []);
+final searchHistoryProvider = StateProvider<List<String>>((ref) => const []);
+final userProfileProvider = StateProvider<UserProfile>(
+  (ref) => const UserProfile(
+    name: 'Harshal',
+    email: 'guest@scene.app',
+    isGuest: true,
+  ),
+);
+final notificationsEnabledProvider = StateProvider<bool>((ref) => true);
+final playbackQualityProvider = StateProvider<String>((ref) => 'Auto • Best Available');
+final subtitlePrefProvider = StateProvider<String>((ref) => 'English');

@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import 'app/shell/scene_shell.dart';
 import 'app/theme/scene_theme.dart';
+import 'app/theme/scene_tokens.dart';
 import 'features/splash/splash_screen.dart';
 
 void main() {
@@ -9,15 +11,20 @@ void main() {
   runApp(const ProviderScope(child: SceneApp()));
 }
 
-class SceneApp extends StatelessWidget {
+class SceneApp extends ConsumerWidget {
   const SceneApp({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final appearance = ref.watch(appearanceProvider);
+    final palette = appearance == SceneAppearance.cream
+        ? ScenePalette.cream
+        : ScenePalette.teal;
+
     return MaterialApp(
       title: 'SCENE',
       debugShowCheckedModeBanner: false,
-      theme: buildSceneTheme(),
+      theme: buildSceneTheme(palette),
       home: Builder(
         builder: (context) => SceneSplashScreen(
           onDone: () {
