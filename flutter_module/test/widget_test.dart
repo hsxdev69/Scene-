@@ -222,7 +222,7 @@ void main() {
     // Close source picker & go back to shell
     await tester.tapAt(const Offset(10, 10));
     await tester.pumpAndSettle();
-    await tester.tap(find.byIcon(Icons.arrow_back_rounded).first);
+    await tester.tap(find.byIcon(Icons.arrow_back_ios_new_rounded).first);
     await tester.pumpAndSettle();
 
     // Switch to Profile tab & toggle Appearance to Dark Teal
