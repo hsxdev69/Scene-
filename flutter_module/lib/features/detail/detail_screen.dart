@@ -845,29 +845,34 @@ class _SourcePickerSheetState extends State<_SourcePickerSheet> {
                 SceneOutlineButton(label: 'Retry', onPressed: _fetch),
               ] else if (_sources != null) ...[
                 ..._sources!.map(
-                  (s) => Container(
-                    margin: const EdgeInsets.only(bottom: 8),
-                    decoration: BoxDecoration(
+                  (s) => Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Material(
                       color: p.paper,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: p.hairline),
-                    ),
-                    child: ListTile(
-                      title: Text(
-                        s.name,
-                        style: TextStyle(
-                          color: p.ink,
-                          fontWeight: FontWeight.w600,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        side: BorderSide(color: p.hairline),
+                      ),
+                      child: ListTile(
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
                         ),
+                        title: Text(
+                          s.name,
+                          style: TextStyle(
+                            color: p.ink,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        subtitle: s.quality != null
+                            ? Text(s.quality!, style: textTheme.bodySmall)
+                            : null,
+                        trailing: Icon(
+                          Icons.play_arrow_rounded,
+                          color: p.cinemaRed,
+                        ),
+                        onTap: () => _play(s),
                       ),
-                      subtitle: s.quality != null
-                          ? Text(s.quality!, style: textTheme.bodySmall)
-                          : null,
-                      trailing: Icon(
-                        Icons.play_arrow_rounded,
-                        color: p.cinemaRed,
-                      ),
-                      onTap: () => _play(s),
                     ),
                   ),
                 ),
