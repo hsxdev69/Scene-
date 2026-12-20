@@ -10,6 +10,7 @@ import com.lagradost.cloudstream3.APIHolder
 import com.lagradost.cloudstream3.CommonActivity
 import com.lagradost.cloudstream3.MainAPI
 import com.lagradost.cloudstream3.SettingsJson
+import com.lagradost.cloudstream3.UnsafeSSL
 import com.lagradost.cloudstream3.app
 import com.lagradost.cloudstream3.insecureApp
 import com.lagradost.cloudstream3.network.initClient
@@ -20,7 +21,6 @@ import com.lagradost.cloudstream3.scene.bridge.PlaybackResult
 import com.lagradost.cloudstream3.scene.bridge.SceneBridgeApi
 import com.lagradost.cloudstream3.scene.bridge.SceneBridgeImpl
 import com.lagradost.cloudstream3.ui.settings.extensions.RepositoryData
-import com.lagradost.cloudstream3.utils.UnsafeSSL
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import kotlinx.coroutines.CompletableDeferred
