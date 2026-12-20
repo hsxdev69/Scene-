@@ -1,0 +1,10 @@
+# Core Changes Log (SCENE)
+
+Per `docs/SCENE-PRD-Antigravity.md` Section 5, every touch to the existing CloudStream Kotlin core is documented here so upstream merges remain straightforward.
+
+## Phase 0 — Flutter Module Setup
+- `settings.gradle.kts`: switched `RepositoriesMode` to `PREFER_PROJECT`, added Flutter Maven repository, and conditionally applied `flutter_module/.android/include_flutter.groovy`.
+- `app/build.gradle.kts`: added conditional `implementation(project(":flutter"))` dependency.
+- `app/src/main/AndroidManifest.xml`: registered `.scene.SceneFlutterActivity`.
+- `app/src/main/java/com/lagradost/cloudstream3/scene/SceneFlutterActivity.kt`: added minimal `FlutterActivity` host.
+- `app/src/main/java/com/lagradost/cloudstream3/ui/account/AccountSelectActivity2.kt`: routed `navigateToMainActivity()` to `SceneFlutterActivity` for Phase 0 launch proof.

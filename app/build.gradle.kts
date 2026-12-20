@@ -299,6 +299,9 @@ dependencies {
 
     implementation(project(":library"))
     implementation(project(":shared"))
+    if (findProject(":flutter") != null) {
+        implementation(project(":flutter"))
+    }
 }
 
 tasks.register<Jar>("androidSourcesJar") {
