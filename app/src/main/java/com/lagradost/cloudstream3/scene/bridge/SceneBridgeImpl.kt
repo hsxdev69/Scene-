@@ -1,6 +1,7 @@
 package com.lagradost.cloudstream3.scene.bridge
 
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.util.Base64
 import com.lagradost.cloudstream3.APIHolder
@@ -365,6 +366,18 @@ class SceneBridgeImpl(
             APIHolder.initAll()
         }
         deleted
+    }
+
+    override suspend fun readCache(key: String): String? = runBridge {
+        activity.getSharedPreferences("scene_catalogue_cache", Context.MODE_PRIVATE)
+            .getString(key, null)
+    }
+
+    override suspend fun writeCache(key: String, value: String) = runBridge {
+        activity.getSharedPreferences("scene_catalogue_cache", Context.MODE_PRIVATE)
+            .edit()
+            .putString(key, value)
+            .apply()
     }
 
     private fun requireProvider(providerId: String): MainAPI {

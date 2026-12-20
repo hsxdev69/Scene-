@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:scene_flutter_module/data/bridge/bridge_error.dart';
 import 'package:scene_flutter_module/data/bridge/scene_bridge.g.dart';
 import 'package:scene_flutter_module/data/bridge/scene_bridge_client.dart';
@@ -150,13 +149,19 @@ class _FakeBridgeClient implements SceneBridgeClient {
 
   @override
   Future<bool> uninstallPlugin(String internalName) async => true;
+
+  final Map<String, String> _cache = {};
+
+  @override
+  Future<String?> readCache(String key) async => _cache[key];
+
+  @override
+  Future<void> writeCache(String key, String value) async {
+    _cache[key] = value;
+  }
 }
 
 void main() {
-  setUp(() {
-    SharedPreferences.setMockInitialValues({});
-  });
-
   testWidgets('Shows clean retry state without extension/AniVortex mentions',
       (tester) async {
     await tester.pumpWidget(

@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import '../bridge/scene_bridge.g.dart';
 import '../bridge/scene_bridge_client.dart';
 
@@ -30,8 +29,7 @@ class CatalogueRepository {
   Future<List<HomeSection>> getCachedHomeSections() async {
     if (_homeCache != null) return _homeCache!.value;
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getString(_diskCacheKey);
+      final raw = await _bridge.readCache(_diskCacheKey);
       if (raw == null || raw.isEmpty) return const [];
       final decoded = jsonDecode(raw) as List<dynamic>;
       final sections = decoded.map((s) {
@@ -63,7 +61,8 @@ class CatalogueRepository {
         );
       }).toList();
 
-      final tsMs = prefs.getInt(_diskCacheTimeKey) ?? 0;
+      final tsRaw = await _bridge.readCache(_diskCacheTimeKey);
+      final tsMs = int.tryParse(tsRaw ?? '') ?? 0;
       _homeCache = _CacheEntry(
         sections,
         DateTime.fromMillisecondsSinceEpoch(tsMs),
@@ -76,7 +75,6 @@ class CatalogueRepository {
 
   Future<void> _saveHomeToDisk(List<HomeSection> sections) async {
     try {
-      final prefs = await SharedPreferences.getInstance();
       final payload = sections
           .map((s) => {
                 'providerId': s.providerId,
@@ -97,10 +95,10 @@ class CatalogueRepository {
                     .toList(),
               })
           .toList();
-      await prefs.setString(_diskCacheKey, jsonEncode(payload));
-      await prefs.setInt(
+      await _bridge.writeCache(_diskCacheKey, jsonEncode(payload));
+      await _bridge.writeCache(
         _diskCacheTimeKey,
-        DateTime.now().millisecondsSinceEpoch,
+        DateTime.now().millisecondsSinceEpoch.toString(),
       );
     } catch (_) {}
   }

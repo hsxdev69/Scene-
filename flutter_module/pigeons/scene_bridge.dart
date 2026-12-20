@@ -291,4 +291,10 @@ abstract class SceneBridgeApi {
 
   @async
   bool uninstallPlugin(String internalName);
+
+  @async
+  String? readCache(String key);
+
+  @async
+  void writeCache(String key, String value);
 }

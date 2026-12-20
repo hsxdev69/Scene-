@@ -27,6 +27,8 @@ abstract class SceneBridgeClient {
     String? fileHash,
   });
   Future<bool> uninstallPlugin(String internalName);
+  Future<String?> readCache(String key);
+  Future<void> writeCache(String key, String value);
 }
 
 class PigeonSceneBridgeClient implements SceneBridgeClient {
@@ -103,6 +105,13 @@ class PigeonSceneBridgeClient implements SceneBridgeClient {
   @override
   Future<bool> uninstallPlugin(String internalName) =>
       _guard(() => _api.uninstallPlugin(internalName));
+
+  @override
+  Future<String?> readCache(String key) => _guard(() => _api.readCache(key));
+
+  @override
+  Future<void> writeCache(String key, String value) =>
+      _guard(() => _api.writeCache(key, value));
 }
 
 final sceneBridgeClientProvider = Provider<SceneBridgeClient>(
