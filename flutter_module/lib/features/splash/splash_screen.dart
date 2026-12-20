@@ -3,10 +3,16 @@ import 'package:flutter/material.dart';
 import '../../app/theme/scene_tokens.dart';
 
 /// Style #1 — 35mm Projector Splash Screen.
-/// Plays while home catalogue preloads in parallel underneath.
+/// Plays its full intro animation and holds smoothly until [isReady] is true,
+/// so the user transitions directly into loaded movies without a spinner.
 class SceneSplashOverlay extends StatefulWidget {
-  const SceneSplashOverlay({super.key, required this.onFinished});
+  const SceneSplashOverlay({
+    super.key,
+    required this.isReady,
+    required this.onFinished,
+  });
 
+  final bool isReady;
   final VoidCallback onFinished;
 
   @override
@@ -14,8 +20,11 @@ class SceneSplashOverlay extends StatefulWidget {
 }
 
 class _SceneSplashOverlayState extends State<SceneSplashOverlay>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _ctrl;
+    with TickerProviderStateMixin {
+  late final AnimationController _introCtrl;
+  late final AnimationController _loopCtrl;
+  late final AnimationController _exitCtrl;
+
   late final Animation<double> _beamAnim;
   late final Animation<double> _ringScale;
   late final Animation<double> _markScale;
@@ -26,94 +35,122 @@ class _SceneSplashOverlayState extends State<SceneSplashOverlay>
   late final Animation<double> _sweepWidth;
   late final Animation<double> _taglineOpacity;
   late final Animation<double> _cueProgress;
-  late final Animation<double> _fadeOut;
+
+  bool _introDone = false;
+  bool _exiting = false;
 
   @override
   void initState() {
     super.initState();
-    _ctrl = AnimationController(
+    _introCtrl = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 2800),
+      duration: const Duration(milliseconds: 2600),
+    );
+    _loopCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1600),
+    )..repeat();
+    _exitCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 420),
     );
 
     _beamAnim = CurvedAnimation(
-      parent: _ctrl,
-      curve: const Interval(0.04, 0.48, curve: Curves.easeOutCubic),
+      parent: _introCtrl,
+      curve: const Interval(0.04, 0.50, curve: Curves.easeOutCubic),
     );
     _ringScale = Tween<double>(begin: 0.4, end: 1.0).animate(
       CurvedAnimation(
-        parent: _ctrl,
-        curve: const Interval(0.05, 0.38, curve: Curves.easeOutCubic),
+        parent: _introCtrl,
+        curve: const Interval(0.06, 0.42, curve: Curves.easeOutCubic),
       ),
     );
     _markScale = Tween<double>(begin: 0.52, end: 1.0).animate(
       CurvedAnimation(
-        parent: _ctrl,
-        curve: const Interval(0.08, 0.40, curve: Curves.easeOutCubic),
+        parent: _introCtrl,
+        curve: const Interval(0.08, 0.44, curve: Curves.easeOutCubic),
       ),
     );
     _markRotate = Tween<double>(begin: -0.22, end: 0.0).animate(
       CurvedAnimation(
-        parent: _ctrl,
-        curve: const Interval(0.08, 0.40, curve: Curves.easeOutCubic),
+        parent: _introCtrl,
+        curve: const Interval(0.08, 0.44, curve: Curves.easeOutCubic),
       ),
     );
     _markOpacity = CurvedAnimation(
-      parent: _ctrl,
-      curve: const Interval(0.08, 0.30, curve: Curves.easeOut),
+      parent: _introCtrl,
+      curve: const Interval(0.08, 0.34, curve: Curves.easeOut),
     );
     _wordSlide = Tween<double>(begin: 44.0, end: 0.0).animate(
       CurvedAnimation(
-        parent: _ctrl,
-        curve: const Interval(0.22, 0.52, curve: Curves.easeOutCubic),
+        parent: _introCtrl,
+        curve: const Interval(0.24, 0.58, curve: Curves.easeOutCubic),
       ),
     );
     _wordOpacity = CurvedAnimation(
-      parent: _ctrl,
-      curve: const Interval(0.22, 0.46, curve: Curves.easeOut),
+      parent: _introCtrl,
+      curve: const Interval(0.24, 0.52, curve: Curves.easeOut),
     );
     _sweepWidth = Tween<double>(begin: 0.0, end: 170.0).animate(
       CurvedAnimation(
-        parent: _ctrl,
-        curve: const Interval(0.38, 0.68, curve: Curves.easeOutCubic),
+        parent: _introCtrl,
+        curve: const Interval(0.42, 0.74, curve: Curves.easeOutCubic),
       ),
     );
     _taglineOpacity = CurvedAnimation(
-      parent: _ctrl,
-      curve: const Interval(0.42, 0.64, curve: Curves.easeOut),
+      parent: _introCtrl,
+      curve: const Interval(0.48, 0.72, curve: Curves.easeOut),
     );
     _cueProgress = CurvedAnimation(
-      parent: _ctrl,
-      curve: const Interval(0.45, 0.88, curve: Curves.easeInOut),
-    );
-    _fadeOut = Tween<double>(begin: 1.0, end: 0.0).animate(
-      CurvedAnimation(
-        parent: _ctrl,
-        curve: const Interval(0.88, 1.0, curve: Curves.easeInOut),
-      ),
+      parent: _introCtrl,
+      curve: const Interval(0.50, 0.98, curve: Curves.easeInOut),
     );
 
-    _ctrl.addStatusListener((status) {
+    _introCtrl.addStatusListener((status) {
+      if (status == AnimationStatus.completed) {
+        _introDone = true;
+        _maybeExit();
+      }
+    });
+    _exitCtrl.addStatusListener((status) {
       if (status == AnimationStatus.completed && mounted) {
         widget.onFinished();
       }
     });
-    _ctrl.forward();
+    _introCtrl.forward();
+  }
+
+  @override
+  void didUpdateWidget(covariant SceneSplashOverlay oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.isReady && !oldWidget.isReady) {
+      _maybeExit();
+    }
+  }
+
+  void _maybeExit() {
+    if (_introDone && widget.isReady && !_exiting && mounted) {
+      _exiting = true;
+      _exitCtrl.forward();
+    }
   }
 
   @override
   void dispose() {
-    _ctrl.dispose();
+    _introCtrl.dispose();
+    _loopCtrl.dispose();
+    _exitCtrl.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
-      animation: _ctrl,
+      animation: Listenable.merge([_introCtrl, _loopCtrl, _exitCtrl]),
       builder: (context, _) {
+        final fadeOut = 1.0 - _exitCtrl.value;
         return Opacity(
-          opacity: _fadeOut.value,
+          opacity: fadeOut,
           child: Container(
             color: SceneColors.bg,
             child: Stack(
@@ -148,7 +185,7 @@ class _SceneSplashOverlayState extends State<SceneSplashOverlay>
                     ),
                   ),
                 ),
-                // Film sprocket rails on left & right
+                // Continuously rolling film sprocket rails
                 Positioned(
                   left: 10,
                   top: 0,
@@ -157,7 +194,7 @@ class _SceneSplashOverlayState extends State<SceneSplashOverlay>
                   child: Opacity(
                     opacity: _taglineOpacity.value * 0.75,
                     child: CustomPaint(
-                      painter: _SprocketRailPainter(_ctrl.value),
+                      painter: _SprocketRailPainter(_loopCtrl.value),
                     ),
                   ),
                 ),
@@ -169,7 +206,7 @@ class _SceneSplashOverlayState extends State<SceneSplashOverlay>
                   child: Opacity(
                     opacity: _taglineOpacity.value * 0.75,
                     child: CustomPaint(
-                      painter: _SprocketRailPainter(_ctrl.value),
+                      painter: _SprocketRailPainter(_loopCtrl.value),
                     ),
                   ),
                 ),
@@ -329,7 +366,9 @@ class _SceneSplashOverlayState extends State<SceneSplashOverlay>
                           ),
                           alignment: Alignment.centerLeft,
                           child: FractionallySizedBox(
-                            widthFactor: _cueProgress.value,
+                            widthFactor: widget.isReady
+                                ? _cueProgress.value
+                                : (_cueProgress.value * 0.85),
                             child: Container(
                               decoration: BoxDecoration(
                                 color: SceneColors.butter,
@@ -368,7 +407,7 @@ class _SprocketRailPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final paint = Paint()..color = SceneColors.cream.withValues(alpha: 0.08);
     const step = 36.0;
-    final offset = (progress * step * 2) % step;
+    final offset = (progress * step) % step;
     for (var y = -step + offset; y < size.height + step; y += step) {
       canvas.drawRRect(
         RRect.fromRectAndRadius(

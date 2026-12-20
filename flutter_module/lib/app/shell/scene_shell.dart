@@ -286,6 +286,7 @@ class _SceneShellState extends ConsumerState<SceneShell> {
         if (_showSplash)
           Positioned.fill(
             child: SceneSplashOverlay(
+              isReady: !_loading,
               onFinished: () {
                 if (mounted) setState(() => _showSplash = false);
               },
