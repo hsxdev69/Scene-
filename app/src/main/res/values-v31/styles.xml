@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="SceneLaunchTheme" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="android:windowBackground">@drawable/splash_background</item>
+        <item name="android:statusBarColor">#14100C</item>
+        <item name="android:navigationBarColor">#14100C</item>
+        <item name="android:windowSplashScreenBackground">#14100C</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_scene_splash</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">#14100C</item>
+    </style>
+</resources>

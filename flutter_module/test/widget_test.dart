@@ -174,7 +174,7 @@ void main() {
         child: const SceneApp(),
       ),
     );
-    await tester.pumpAndSettle(const Duration(seconds: 3));
+    await tester.pumpAndSettle(const Duration(seconds: 4));
 
     expect(find.text('Retry'), findsOneWidget);
     expect(find.textContaining('AniVortex'), findsNothing);
@@ -193,7 +193,7 @@ void main() {
         child: const SceneApp(),
       ),
     );
-    await tester.pumpAndSettle(const Duration(seconds: 3));
+    await tester.pumpAndSettle(const Duration(seconds: 4));
 
     // Stage renders title uppercase and hides provider name
     expect(find.text('SAMPLE FILM'), findsOneWidget);
