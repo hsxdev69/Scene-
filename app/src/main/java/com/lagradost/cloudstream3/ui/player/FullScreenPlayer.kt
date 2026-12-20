@@ -427,7 +427,11 @@ open class FullScreenPlayer : AbstractPlayerFragment<FragmentPlayerBinding>(
         activity.requestedOrientation = orientation
     }
 
+    private val isSceneHost: Boolean
+        get() = activity is com.lagradost.cloudstream3.scene.ScenePlayerActivity
+
     private fun updateOrientation(ignoreDynamicOrientation: Boolean = false) {
+        if (isSceneHost && !ignoreDynamicOrientation) return
         activity?.apply {
             if (lockRotation) {
                 if (isLocked) {
@@ -461,22 +465,26 @@ open class FullScreenPlayer : AbstractPlayerFragment<FragmentPlayerBinding>(
     }
 
     override fun onResume() {
-        playerHostView?.enterFullscreen { updateOrientation() }
+        if (!isSceneHost) {
+            playerHostView?.enterFullscreen { updateOrientation() }
+        }
         setupKeyEventListener()
         playerHostView?.verifyVolume()
-        activity?.attachBackPressedCallback("FullScreenPlayer") {
-            if (isShowingEpisodeOverlay) {
-                // isShowingEpisodeOverlay pauses, so this makes it easier to unpause
-                if (isLayout(TV or EMULATOR)) {
-                    playerPausePlay?.requestFocus()
+        if (!isSceneHost) {
+            activity?.attachBackPressedCallback("FullScreenPlayer") {
+                if (isShowingEpisodeOverlay) {
+                    // isShowingEpisodeOverlay pauses, so this makes it easier to unpause
+                    if (isLayout(TV or EMULATOR)) {
+                        playerPausePlay?.requestFocus()
+                    }
+                    toggleEpisodesOverlay(show = false)
+                    return@attachBackPressedCallback
+                } else if (isShowing && isLayout(TV or EMULATOR)) {
+                    // netflix capture back and hide ~monke
+                    onClickChange()
+                } else {
+                    activity?.popCurrentPage("FullScreenPlayer")
                 }
-                toggleEpisodesOverlay(show = false)
-                return@attachBackPressedCallback
-            } else if (isShowing && isLayout(TV or EMULATOR)) {
-                // netflix capture back and hide ~monke
-                onClickChange()
-            } else {
-                activity?.popCurrentPage("FullScreenPlayer")
             }
         }
         playerHostView?.requestUpdateBrightnessOverlayOnNextLayout()
@@ -977,7 +985,32 @@ open class FullScreenPlayer : AbstractPlayerFragment<FragmentPlayerBinding>(
         c.restoreSavedSettings()
     }
 
+    fun sceneSetLocked(locked: Boolean) {
+        isLocked = locked
+        playerHostView?.isLocked = locked
+    }
+
+    fun sceneResize(resize: PlayerResize, showToast: Boolean = true) {
+        playerHostView?.resize(resize, showToast)
+    }
+
+    fun sceneSetSpeed(speed: Float) {
+        setPlayBackSpeed(speed)
+    }
+
+    fun sceneOpenSubtitlesAndTracks() {
+        showTracksDialogue()
+    }
+
+    fun sceneOpenMirrors() {
+        showMirrorsDialogue()
+    }
+
     private fun onClickChange() {
+        if (isSceneHost) {
+            (activity as? com.lagradost.cloudstream3.scene.ScenePlayerActivity)?.onVideoTapped()
+            return
+        }
         isShowing = !isShowing
         if (isShowing) autoHide()
         activity?.hideSystemUI()
@@ -1034,6 +1067,11 @@ open class FullScreenPlayer : AbstractPlayerFragment<FragmentPlayerBinding>(
     }
 
     private fun updateUIVisibility() {
+        if (isSceneHost) {
+            playerBinding?.playerHolder?.isGone = true
+            playerBinding?.shadowOverlay?.isGone = true
+            return
+        }
         val isGone = isLocked || !isShowing
         var togglePlayerTitleGone = isGone
         context?.let {

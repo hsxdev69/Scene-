@@ -228,6 +228,7 @@ class SceneBridgeImpl(
             episodeId = episodeId,
             links = collectedLinks.toList(),
             subtitles = collectedSubs.toList(),
+            detail = detail,
         )
 
         collectedLinks.mapIndexed { idx, link ->
@@ -235,11 +236,20 @@ class SceneBridgeImpl(
                 id = "$bundleKey#$idx",
                 name = link.name.ifBlank { link.source },
                 quality = Qualities.getStringByInt(link.quality).takeIf { it.isNotBlank() },
-                language = null,
+                language = detectSourceLanguage(link.name, link.source),
                 sizeLabel = null,
                 isDownloadable = !link.isM3u8 && !link.isDash,
             )
         }
+    }
+
+    private fun detectSourceLanguage(name: String, source: String): String {
+        val text = "$name $source".lowercase()
+        val hindiRegex = Regex("""\b(hindi|hin)\b|dual[\s_-]*audio|\bdual\b""")
+        if (hindiRegex.containsMatchIn(text)) return "Hindi"
+        val engRegex = Regex("""\b(english|eng)\b""")
+        if (engRegex.containsMatchIn(text)) return "English"
+        return "Other"
     }
 
     override suspend fun play(
@@ -265,6 +275,7 @@ class SceneBridgeImpl(
             putExtra(ScenePlayerActivity.EXTRA_SELECTED_INDEX, selectedIndex)
             putExtra(ScenePlayerActivity.EXTRA_MEDIA_ID, mediaId)
             putExtra(ScenePlayerActivity.EXTRA_EPISODE_ID, episodeId)
+            putExtra(ScenePlayerActivity.EXTRA_RESUME_POSITION_MS, resumePositionMs ?: 0L)
         }
 
         return suspendCancellableCoroutine { cont ->

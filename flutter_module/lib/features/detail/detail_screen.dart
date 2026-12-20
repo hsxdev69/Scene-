@@ -1,5 +1,6 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/theme/scene_tokens.dart';
 import '../../data/bridge/bridge_error.dart';
@@ -68,9 +69,96 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
     }
   }
 
+  bool _resolvingPlay = false;
+
+  void _recordPlaybackResult(MediaItem item, PlaybackResult result) {
+    if (result.durationMs > 0) {
+      ref.read(continueWatchingProvider.notifier).update((list) {
+        final entry = ContinueWatchingEntry(
+          item: item,
+          positionMs: result.positionMs,
+          durationMs: result.durationMs,
+          episodeId: result.episodeId,
+        );
+        return [
+          entry,
+          ...list.where((e) => e.item.id != item.id),
+        ];
+      });
+    }
+    if (result.completed) {
+      ref.read(watchedListProvider.notifier).update((map) {
+        final next = Map<String, MediaItem>.from(map);
+        next[item.id] = item;
+        return next;
+      });
+    }
+  }
+
+  Future<void> _playWithPreferredLanguage({String? episodeId}) async {
+    if (_resolvingPlay) return;
+    setState(() => _resolvingPlay = true);
+    final bridge = ref.read(sceneBridgeClientProvider);
+    final item = _detail?.item ?? widget.item;
+    final perTitleLang = ref.read(titleLanguageMapProvider)[item.id];
+    final globalLang = ref.read(preferredAudioLanguageProvider);
+    final preferredLang = perTitleLang ?? (globalLang == 'Auto' ? 'Hindi' : globalLang);
+    final qualityCap = ref.read(playbackQualityProvider);
+    final resumeEntry = ref
+        .read(continueWatchingProvider)
+        .where((e) => e.item.id == item.id && (episodeId == null || e.episodeId == episodeId))
+        .firstOrNull;
+
+    try {
+      final sources = await bridge.loadSources(widget.item.id, episodeId: episodeId);
+      if (!mounted) return;
+      if (sources.isEmpty) {
+        setState(() => _resolvingPlay = false);
+        _openSourcePicker(episodeId: episodeId);
+        return;
+      }
+      final picked = selectPreferredSource(
+        sources,
+        preferredLang: preferredLang,
+        qualityCap: qualityCap,
+      );
+      if (picked.fallbackToast != null && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: context.scene.ink,
+            content: Text(
+              picked.fallbackToast!,
+              style: TextStyle(color: context.scene.paper),
+            ),
+          ),
+        );
+      }
+      final result = await bridge.play(
+        widget.item.id,
+        episodeId: episodeId,
+        sourceId: picked.source.id,
+        resumePositionMs: resumeEntry?.positionMs,
+      );
+      if (!mounted) return;
+      _recordPlaybackResult(item, result);
+    } on BridgeError catch (_) {
+      if (mounted) _openSourcePicker(episodeId: episodeId);
+    } finally {
+      if (mounted) setState(() => _resolvingPlay = false);
+    }
+  }
+
   Future<void> _openSourcePicker({String? episodeId}) async {
     final bridge = ref.read(sceneBridgeClientProvider);
     final item = _detail?.item ?? widget.item;
+    final perTitleLang = ref.read(titleLanguageMapProvider)[item.id];
+    final globalLang = ref.read(preferredAudioLanguageProvider);
+    final preferredLang = perTitleLang ?? (globalLang == 'Auto' ? 'Hindi' : globalLang);
+    final resumeEntry = ref
+        .read(continueWatchingProvider)
+        .where((e) => e.item.id == item.id && (episodeId == null || e.episodeId == episodeId))
+        .firstOrNull;
+
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -84,30 +172,17 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
         mediaId: widget.item.id,
         episodeId: episodeId,
         title: item.title,
+        preferredLanguage: preferredLang,
+        resumePositionMs: resumeEntry?.positionMs,
         bridge: bridge,
-        onPlaybackDone: (result) {
-          if (result.durationMs > 0) {
-            ref.read(continueWatchingProvider.notifier).update((list) {
-              final entry = ContinueWatchingEntry(
-                item: item,
-                positionMs: result.positionMs,
-                durationMs: result.durationMs,
-                episodeId: result.episodeId,
-              );
-              return [
-                entry,
-                ...list.where((e) => e.item.id != item.id),
-              ];
-            });
-          }
-          if (result.completed) {
-            ref.read(watchedListProvider.notifier).update((map) {
-              final next = Map<String, MediaItem>.from(map);
-              next[item.id] = item;
-              return next;
-            });
-          }
+        onLanguagePicked: (lang) {
+          ref.read(titleLanguageMapProvider.notifier).update((map) {
+            final next = Map<String, String>.from(map);
+            next[item.id] = lang;
+            return next;
+          });
         },
+        onPlaybackDone: (result) => _recordPlaybackResult(item, result),
       ),
     );
   }
@@ -323,9 +398,9 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
                     children: [
                       Expanded(
                         child: PrimaryButton(
-                          label: 'Play',
+                          label: _resolvingPlay ? 'Loading…' : 'Play',
                           icon: Icons.play_arrow_rounded,
-                          onPressed: _loading
+                          onPressed: (_loading || _resolvingPlay)
                               ? null
                               : () {
                                   final firstEpId = detail != null &&
@@ -334,9 +409,26 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
                                               .isNotEmpty
                                       ? detail.seasons.first.episodes.first.id
                                       : null;
-                                  _openSourcePicker(episodeId: firstEpId);
+                                  _playWithPreferredLanguage(
+                                      episodeId: firstEpId);
                                 },
                         ),
+                      ),
+                      const SizedBox(width: 8),
+                      _LabeledCircleBtn(
+                        icon: Icons.layers_outlined,
+                        label: 'Sources',
+                        onTap: _loading
+                            ? () {}
+                            : () {
+                                final firstEpId = detail != null &&
+                                        detail.seasons.isNotEmpty &&
+                                        detail.seasons.first.episodes
+                                            .isNotEmpty
+                                    ? detail.seasons.first.episodes.first.id
+                                    : null;
+                                _openSourcePicker(episodeId: firstEpId);
+                              },
                       ),
                       const SizedBox(width: 10),
                       _LabeledCircleBtn(
@@ -744,14 +836,20 @@ class _SourcePickerSheet extends StatefulWidget {
     required this.mediaId,
     required this.episodeId,
     required this.title,
+    required this.preferredLanguage,
+    required this.resumePositionMs,
     required this.bridge,
+    required this.onLanguagePicked,
     required this.onPlaybackDone,
   });
 
   final String mediaId;
   final String? episodeId;
   final String title;
+  final String preferredLanguage;
+  final int? resumePositionMs;
   final SceneBridgeClient bridge;
+  final ValueChanged<String> onLanguagePicked;
   final ValueChanged<PlaybackResult> onPlaybackDone;
 
   @override
@@ -762,6 +860,7 @@ class _SourcePickerSheetState extends State<_SourcePickerSheet> {
   List<StreamSource>? _sources;
   String? _error;
   bool _loading = true;
+  String _langFilter = 'Hindi';
 
   @override
   void initState() {
@@ -780,8 +879,15 @@ class _SourcePickerSheetState extends State<_SourcePickerSheet> {
         episodeId: widget.episodeId,
       );
       if (!mounted) return;
+      final hasHindi =
+          sources.any((s) => detectClientLanguage(s) == 'Hindi');
+      final hasPref =
+          sources.any((s) => detectClientLanguage(s) == widget.preferredLanguage);
       setState(() {
         _sources = sources;
+        _langFilter = hasPref
+            ? widget.preferredLanguage
+            : (hasHindi ? 'Hindi' : 'All');
         _loading = false;
       });
     } on BridgeError catch (e) {
@@ -794,11 +900,16 @@ class _SourcePickerSheetState extends State<_SourcePickerSheet> {
   }
 
   Future<void> _play(StreamSource source) async {
+    final lang = detectClientLanguage(source);
+    if (lang != 'Other') {
+      widget.onLanguagePicked(lang);
+    }
     try {
       final result = await widget.bridge.play(
         widget.mediaId,
         episodeId: widget.episodeId,
         sourceId: source.id,
+        resumePositionMs: widget.resumePositionMs,
       );
       widget.onPlaybackDone(result);
       if (mounted) Navigator.of(context).pop();
@@ -808,76 +919,302 @@ class _SourcePickerSheetState extends State<_SourcePickerSheet> {
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
+  List<StreamSource> _filteredAndSorted(List<StreamSource> all) {
+    final filtered = _langFilter == 'All'
+        ? List<StreamSource>.from(all)
+        : all
+            .where((s) => detectClientLanguage(s) == _langFilter)
+            .toList();
+    filtered.sort((a, b) {
+      final langA = detectClientLanguage(a);
+      final langB = detectClientLanguage(b);
+      if (langA != langB) {
+        if (langA == 'Hindi') return -1;
+        if (langB == 'Hindi') return 1;
+      }
+      final qCmp =
+          parseQualityRank(b.quality).compareTo(parseQualityRank(a.quality));
+      if (qCmp != 0) return qCmp;
+      return a.name.compareTo(b.name);
+    });
+    return filtered;
+  }
+
+  void _showSourceActions(StreamSource source) {
     final p = context.scene;
-    final textTheme = Theme.of(context).textTheme;
-    return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(
-          SceneDimens.screenPadding,
-          20,
-          SceneDimens.screenPadding,
-          24,
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: p.paperRaised,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(SceneDimens.radiusSheetTop),
         ),
-        child: SingleChildScrollView(
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Select Stream', style: textTheme.titleLarge),
-              const SizedBox(height: 4),
-              Text(widget.title, style: textTheme.bodySmall),
-              const SizedBox(height: 14),
-              if (_loading)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 28),
-                  child: Center(
-                    child: CircularProgressIndicator(color: p.cinemaRed),
-                  ),
-                )
-              else if (_error != null) ...[
+              Text(
+                source.name,
+                style: TextStyle(
+                  fontFamily: 'serif',
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  color: p.ink,
+                ),
+              ),
+              const SizedBox(height: 10),
+              ListTile(
+                leading: Icon(Icons.play_arrow_rounded, color: p.cinemaRed),
+                title: Text('Play stream', style: TextStyle(color: p.ink)),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  _play(source);
+                },
+              ),
+              ListTile(
+                leading: Icon(Icons.copy_rounded, color: p.inkMuted),
+                title: Text('Copy stream info', style: TextStyle(color: p.ink)),
+                onTap: () {
+                  Clipboard.setData(
+                    ClipboardData(
+                      text: '${source.name} (${source.quality ?? 'Auto'})',
+                    ),
+                  );
+                  Navigator.of(ctx).pop();
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Stream info copied')),
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.scene;
+    final textTheme = Theme.of(context).textTheme;
+    final all = _sources ?? const <StreamSource>[];
+    final hindiCount =
+        all.where((s) => detectClientLanguage(s) == 'Hindi').length;
+    final engCount =
+        all.where((s) => detectClientLanguage(s) == 'English').length;
+    final displayed = _filteredAndSorted(all);
+    final bestHindiId = all
+        .where((s) => detectClientLanguage(s) == 'Hindi')
+        .fold<StreamSource?>(null, (best, cur) {
+      if (best == null) return cur;
+      return parseQualityRank(cur.quality) > parseQualityRank(best.quality)
+          ? cur
+          : best;
+    })?.id;
+
+    return SafeArea(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.of(context).size.height * 0.78,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            SceneDimens.screenPadding,
+            20,
+            SceneDimens.screenPadding,
+            24,
+          ),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
                 Text(
-                  _error!,
-                  style: textTheme.bodyMedium?.copyWith(color: p.cinemaRed),
+                  'Select Stream',
+                  style: TextStyle(
+                    fontFamily: 'serif',
+                    fontSize: 28,
+                    fontWeight: FontWeight.w700,
+                    color: p.ink,
+                    letterSpacing: -0.4,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  widget.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: textTheme.bodySmall?.copyWith(color: p.inkMuted),
                 ),
                 const SizedBox(height: 14),
-                SceneOutlineButton(label: 'Retry', onPressed: _fetch),
-              ] else if (_sources != null) ...[
-                ..._sources!.map(
-                  (s) => Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Material(
-                      color: p.paper,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        side: BorderSide(color: p.hairline),
-                      ),
-                      child: ListTile(
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        title: Text(
-                          s.name,
-                          style: TextStyle(
-                            color: p.ink,
-                            fontWeight: FontWeight.w600,
+                if (_loading) ...[
+                  Text(
+                    'Finding streams…',
+                    style: textTheme.bodySmall?.copyWith(color: p.inkMuted),
+                  ),
+                  const SizedBox(height: 12),
+                  const SkeletonBox(width: double.infinity, height: 64),
+                  const SizedBox(height: 8),
+                  const SkeletonBox(width: double.infinity, height: 64),
+                  const SizedBox(height: 8),
+                  const SkeletonBox(width: double.infinity, height: 64),
+                ] else if (_error != null || all.isEmpty) ...[
+                  Text(
+                    _error ?? 'No streams found',
+                    style: textTheme.bodyMedium?.copyWith(color: p.cinemaRed),
+                  ),
+                  const SizedBox(height: 14),
+                  SceneOutlineButton(label: 'Retry', onPressed: _fetch),
+                ] else ...[
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        if (hindiCount > 0) ...[
+                          SceneChip(
+                            label: 'Hindi · $hindiCount',
+                            selected: _langFilter == 'Hindi',
+                            onTap: () => setState(() => _langFilter = 'Hindi'),
                           ),
+                          const SizedBox(width: 8),
+                        ],
+                        if (engCount > 0) ...[
+                          SceneChip(
+                            label: 'English · $engCount',
+                            selected: _langFilter == 'English',
+                            onTap: () => setState(() => _langFilter = 'English'),
+                          ),
+                          const SizedBox(width: 8),
+                        ],
+                        SceneChip(
+                          label: 'All · ${all.length}',
+                          selected: _langFilter == 'All',
+                          onTap: () => setState(() => _langFilter = 'All'),
                         ),
-                        subtitle: s.quality != null
-                            ? Text(s.quality!, style: textTheme.bodySmall)
-                            : null,
-                        trailing: Icon(
-                          Icons.play_arrow_rounded,
-                          color: p.cinemaRed,
-                        ),
-                        onTap: () => _play(s),
-                      ),
+                      ],
                     ),
                   ),
-                ),
+                  const SizedBox(height: 14),
+                  ...displayed.map((s) {
+                    final isRecommended = s.id == bestHindiId;
+                    final lang = detectClientLanguage(s);
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: Material(
+                        color: p.paper,
+                        shape: RoundedRectangleBorder(
+                          borderRadius:
+                              BorderRadius.circular(SceneDimens.radiusCard),
+                          side: BorderSide(
+                            color: isRecommended ? p.cinemaRed : p.hairline,
+                            width: isRecommended ? 1.2 : 1,
+                          ),
+                        ),
+                        child: InkWell(
+                          borderRadius:
+                              BorderRadius.circular(SceneDimens.radiusCard),
+                          onTap: () => _play(s),
+                          onLongPress: () => _showSourceActions(s),
+                          child: Container(
+                            constraints: const BoxConstraints(minHeight: 64),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 10,
+                            ),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      if (isRecommended)
+                                        Padding(
+                                          padding:
+                                              const EdgeInsets.only(bottom: 2),
+                                          child: Text(
+                                            'RECOMMENDED',
+                                            style: TextStyle(
+                                              color: p.cinemaRed,
+                                              fontSize: 9,
+                                              fontWeight: FontWeight.w800,
+                                              letterSpacing: 1.0,
+                                            ),
+                                          ),
+                                        ),
+                                      Text(
+                                        s.name,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          color: p.ink,
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 3),
+                                      Row(
+                                        children: [
+                                          if (s.quality != null &&
+                                              s.quality!.isNotEmpty) ...[
+                                            Text(
+                                              s.quality!,
+                                              style: TextStyle(
+                                                color: p.cinemaRed,
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                            ),
+                                            const SizedBox(width: 8),
+                                          ],
+                                          Text(
+                                            lang,
+                                            style: textTheme.bodySmall
+                                                ?.copyWith(color: p.inkMuted),
+                                          ),
+                                          if (s.sizeLabel != null &&
+                                              s.sizeLabel!.isNotEmpty) ...[
+                                            const SizedBox(width: 8),
+                                            Text(
+                                              s.sizeLabel!,
+                                              style: textTheme.bodySmall
+                                                  ?.copyWith(color: p.inkMuted),
+                                            ),
+                                          ],
+                                        ],
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                Container(
+                                  width: 34,
+                                  height: 34,
+                                  decoration: BoxDecoration(
+                                    color: p.paperRaised,
+                                    shape: BoxShape.circle,
+                                    border: Border.all(color: p.hairline),
+                                  ),
+                                  child: Icon(
+                                    Icons.play_arrow_rounded,
+                                    color: p.cinemaRed,
+                                    size: 20,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    );
+                  }),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),

@@ -93,8 +93,16 @@ class _FakeBridgeClient implements SceneBridgeClient {
       [
         StreamSource(
           id: 'src-1',
-          name: '1080p Stream',
+          name: 'Stream English',
           quality: '1080p',
+          language: 'English',
+          isDownloadable: true,
+        ),
+        StreamSource(
+          id: 'src-2',
+          name: 'Stream Hindi',
+          quality: '1080p',
+          language: 'Hindi',
           isDownloadable: true,
         ),
       ];
@@ -215,9 +223,12 @@ void main() {
     expect(find.text('A cinematic test plot.'), findsOneWidget);
     expect(find.textContaining('AniVortex'), findsNothing);
 
-    await tester.tap(find.text('Play').first);
+    await tester.tap(find.text('Sources'));
     await tester.pumpAndSettle();
-    expect(find.text('1080p Stream'), findsOneWidget);
+    expect(find.text('Select Stream'), findsOneWidget);
+    expect(find.text('Hindi · 1'), findsOneWidget);
+    expect(find.text('RECOMMENDED'), findsOneWidget);
+    expect(find.text('Stream Hindi'), findsOneWidget);
 
     // Close source picker & go back to shell
     await tester.tapAt(const Offset(10, 10));

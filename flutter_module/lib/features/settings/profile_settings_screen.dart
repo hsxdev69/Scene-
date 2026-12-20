@@ -193,6 +193,7 @@ class ProfileSettingsScreen extends ConsumerWidget {
     final journalCount = ref.watch(journalProvider).length;
     final quality = ref.watch(playbackQualityProvider);
     final subtitles = ref.watch(subtitlePrefProvider);
+    final audioLang = ref.watch(preferredAudioLanguageProvider);
     final notifications = ref.watch(notificationsEnabledProvider);
 
     final initial =
@@ -366,6 +367,23 @@ class ProfileSettingsScreen extends ConsumerWidget {
                       current: quality,
                       onSelected: (v) =>
                           ref.read(playbackQualityProvider.notifier).state = v,
+                    ),
+                  ),
+                  Divider(height: 1, indent: 66, color: scene.hairline),
+                  SettingsRow(
+                    icon: Icons.translate_rounded,
+                    iconBg: scene.paper,
+                    iconColor: scene.cinemaRed,
+                    title: 'Preferred audio language',
+                    subtitle: audioLang,
+                    onTap: () => _pickOption(
+                      context,
+                      title: 'Preferred audio language',
+                      options: const <String>['Hindi', 'English', 'Auto'],
+                      current: audioLang,
+                      onSelected: (v) => ref
+                          .read(preferredAudioLanguageProvider.notifier)
+                          .state = v,
                     ),
                   ),
                   Divider(height: 1, indent: 66, color: scene.hairline),

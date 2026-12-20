@@ -285,3 +285,62 @@ final userProfileProvider = StateProvider<UserProfile>(
 final notificationsEnabledProvider = StateProvider<bool>((ref) => true);
 final playbackQualityProvider = StateProvider<String>((ref) => 'Auto • Best Available');
 final subtitlePrefProvider = StateProvider<String>((ref) => 'English');
+final preferredAudioLanguageProvider = StateProvider<String>((ref) => 'Hindi');
+final titleLanguageMapProvider = StateProvider<Map<String, String>>((ref) => {});
+
+int parseQualityRank(String? quality) {
+  final q = (quality ?? '').toLowerCase();
+  if (q.contains('2160') || q.contains('4k')) return 2160;
+  if (q.contains('1440') || q.contains('2k')) return 1440;
+  if (q.contains('1080')) return 1080;
+  if (q.contains('720')) return 720;
+  if (q.contains('480')) return 480;
+  if (q.contains('360')) return 360;
+  return 500;
+}
+
+String detectClientLanguage(StreamSource s) {
+  final lang = (s.language ?? '').trim();
+  if (lang.isNotEmpty) return lang;
+  final text = s.name.toLowerCase();
+  if (RegExp(r'\b(hindi|hin)\b|dual[\s_-]*audio|\bdual\b').hasMatch(text)) {
+    return 'Hindi';
+  }
+  if (RegExp(r'\b(english|eng)\b').hasMatch(text)) {
+    return 'English';
+  }
+  return 'Other';
+}
+
+({StreamSource source, String? fallbackToast}) selectPreferredSource(
+  List<StreamSource> sources, {
+  String preferredLang = 'Hindi',
+  String? qualityCap,
+}) {
+  final capRank = qualityCap != null && qualityCap.contains('720')
+      ? 720
+      : (qualityCap != null && qualityCap.contains('1080') ? 1080 : 9999);
+
+  int scoreOf(StreamSource s) {
+    final rank = parseQualityRank(s.quality);
+    return rank <= capRank ? rank : (capRank - (rank - capRank) ~/ 10);
+  }
+
+  final sorted = List<StreamSource>.from(sources)
+    ..sort((a, b) {
+      final langA = detectClientLanguage(a);
+      final langB = detectClientLanguage(b);
+      final prefA = langA == preferredLang ? 0 : (langA == 'Hindi' ? 1 : (langA == 'English' ? 2 : 3));
+      final prefB = langB == preferredLang ? 0 : (langB == 'Hindi' ? 1 : (langB == 'English' ? 2 : 3));
+      if (prefA != prefB) return prefA.compareTo(prefB);
+      return scoreOf(b).compareTo(scoreOf(a));
+    });
+
+  final best = sorted.first;
+  final bestLang = detectClientLanguage(best);
+  String? toast;
+  if (preferredLang == 'Hindi' && bestLang != 'Hindi') {
+    toast = 'Hindi not available — playing $bestLang';
+  }
+  return (source: best, fallbackToast: toast);
+}
