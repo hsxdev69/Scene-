@@ -7,7 +7,7 @@
 >   cd flutter_module && flutter pub get && flutter test
 >   cd .. && ./gradlew assemblePrereleaseDebug
 >   ```
-> - **Pinned Flutter packages (`flutter_module/pubspec.yaml`):** `flutter_riverpod: 2.6.1`, `go_router: 14.6.2`, `cached_network_image: 3.4.1`, `google_fonts: 6.2.1`, `flutter_lints: 5.0.0`.
+> - **Pinned Flutter packages (`flutter_module/pubspec.yaml`):** `flutter_riverpod: 2.6.1`, `go_router: 14.6.2`, `cached_network_image: 3.4.1`, `google_fonts: 9.0.0`, `flutter_lints: 5.0.0`.
 > - **Pinned Android/Kotlin core (`gradle/libs.versions.toml`):** AGP `9.5.3`, Kotlin `2.4.0`, JDK `17`, `minSdk 23`, `targetSdk 36`, `compileSdk 37`.
 > - **Architecture & Core Changes:** see [`docs/SCENE-PRD-Antigravity.md`](docs/SCENE-PRD-Antigravity.md) and [`docs/core-changes.md`](docs/core-changes.md).
 
