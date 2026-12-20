@@ -41,7 +41,18 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Generate SCENE release keystore
+        run: |
+          keytool -genkeypair -v -keystore scene-release.jks -keyalg RSA -keysize 2048 -validity 10000 \
+            -alias scene -storepass scene1234 -keypass scene1234 \
+            -dname "CN=SCENE, OU=Mobile, O=SCENE, L=Mumbai, S=MH, C=IN"
+
       - name: Build SCENE Prerelease Release APK (arm64-v8a)
+        env:
+          SCENE_RELEASE_STORE: ${{ github.workspace }}/scene-release.jks
+          SCENE_RELEASE_STORE_PASS: scene1234
+          SCENE_RELEASE_KEY_ALIAS: scene
+          SCENE_RELEASE_KEY_PASS: scene1234
         run: ./gradlew assemblePrereleaseRelease
 
       - name: Upload APK Artifact

@@ -1,12 +1,23 @@
-# Keep CloudStream plugin-facing APIs intact for dynamically loaded .cs3 extensions
+# Safe R8 shrinking: strip unused UI/resources without obfuscating plugin APIs
+-dontobfuscate
+
 -keep class com.lagradost.cloudstream3.** { *; }
 -keep interface com.lagradost.cloudstream3.** { *; }
+-keep class com.lagradost.cloudstream4.** { *; }
+-keep class com.lagradost.api.** { *; }
 -keep class com.lagradost.nicehttp.** { *; }
+-keep class okhttp3.** { *; }
+-keep class okio.** { *; }
 -keep class org.jsoup.** { *; }
 -keep class com.fasterxml.jackson.** { *; }
+-keep class com.google.gson.** { *; }
 -keep class kotlinx.serialization.** { *; }
+-keep class kotlinx.coroutines.** { *; }
+-keep class org.mozilla.javascript.** { *; }
+-keep class app.cash.zipline.** { *; }
 -keep class io.flutter.** { *; }
 -keep class com.lagradost.cloudstream3.scene.bridge.** { *; }
+-keep class kotlin.Metadata { *; }
 
 -keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod,SourceFile,LineNumberTable
 -dontwarn kotlin.**

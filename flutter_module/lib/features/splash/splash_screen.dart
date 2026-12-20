@@ -118,7 +118,9 @@ class _SceneSplashScreenState extends ConsumerState<SceneSplashScreen>
       }
     });
 
-    _introCtrl.forward();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _introCtrl.forward();
+    });
     _preloadCatalogue();
   }
 

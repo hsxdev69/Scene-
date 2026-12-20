@@ -87,6 +87,14 @@ android {
     signingConfigs {
         // We just use SIGNING_KEY_ALIAS here since it won't change
         // so won't kill the configuration cache.
+        if (System.getenv("SCENE_RELEASE_STORE") != null) {
+            create("sceneRelease") {
+                storeFile = file(System.getenv("SCENE_RELEASE_STORE"))
+                storePassword = System.getenv("SCENE_RELEASE_STORE_PASS")
+                keyAlias = System.getenv("SCENE_RELEASE_KEY_ALIAS")
+                keyPassword = System.getenv("SCENE_RELEASE_KEY_PASS")
+            }
+        }
         if (System.getenv("SIGNING_KEY_ALIAS") != null) {
             create("prerelease") {
                 val tmpFilePath = System.getProperty("user.home") + "/work/_temp/keystore/"
@@ -149,9 +157,13 @@ android {
     buildTypes {
         release {
             isDebuggable = false
-            isMinifyEnabled = false
-            isShrinkResources = false
-            signingConfig = signingConfigs.getByName("debug")
+            isMinifyEnabled = true
+            isShrinkResources = true
+            signingConfig = if (signingConfigs.names.contains("sceneRelease")) {
+                signingConfigs.getByName("sceneRelease")
+            } else {
+                signingConfigs.getByName("debug")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
