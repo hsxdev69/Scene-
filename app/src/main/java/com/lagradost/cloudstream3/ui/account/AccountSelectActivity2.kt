@@ -1,8 +1,17 @@
 package com.lagradost.cloudstream3.ui.account
 
 import android.annotation.SuppressLint
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.graphics.Color
 import android.os.Bundle
 import android.util.Log
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -41,6 +50,13 @@ class AccountSelectActivity2 : FragmentActivity(), BiometricCallback {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        val lastErrorFile = filesDir.resolve("last_error")
+        if (lastErrorFile.exists()) {
+            val errorText = runCatching { lastErrorFile.readText() }.getOrDefault("Unknown startup error")
+            showCrashFallback(lastErrorFile, errorText)
+            return
+        }
 
         // Are we editing and coming from MainActivity?
         val isEditingFromMainActivity = intent.getBooleanExtra(IS_EDITING_FROM_MAIN_ACTIVITY, false)
@@ -163,11 +179,64 @@ class AccountSelectActivity2 : FragmentActivity(), BiometricCallback {
         }
     }
 
+    private fun showCrashFallback(lastErrorFile: java.io.File, errorText: String) {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.parseColor("#14100C"))
+            setPadding(40, 80, 40, 40)
+        }
+        val title = TextView(this).apply {
+            text = "SCENE Startup Error"
+            setTextColor(Color.parseColor("#F2C14E"))
+            textSize = 20f
+        }
+        val retryBtn = Button(this).apply {
+            text = "Retry SCENE"
+            setOnClickListener {
+                runCatching { lastErrorFile.delete() }
+                navigateToMainActivity()
+            }
+        }
+        val copyBtn = Button(this).apply {
+            text = "Copy Error Log"
+            setOnClickListener {
+                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                cm.setPrimaryClip(ClipData.newPlainText("scene_crash", errorText))
+            }
+        }
+        val legacyBtn = Button(this).apply {
+            text = "Open Classic CloudStream"
+            setOnClickListener {
+                runCatching { lastErrorFile.delete() }
+                startActivity(Intent(this@AccountSelectActivity2, MainActivity::class.java))
+                finish()
+            }
+        }
+        val scroll = ScrollView(this).apply {
+            val tv = TextView(this@AccountSelectActivity2).apply {
+                text = errorText
+                setTextColor(Color.parseColor("#F5EBDD"))
+                textSize = 12f
+            }
+            addView(tv)
+        }
+        root.addView(title)
+        root.addView(retryBtn)
+        root.addView(copyBtn)
+        root.addView(legacyBtn)
+        root.addView(scroll)
+        setContentView(root)
+    }
+
     @SuppressLint("UnsafeIntentLaunch")
     private fun navigateToMainActivity() {
         hasLoggedIn = true
-        // Phase 0: launch into SCENE Flutter shell while keeping MainActivity intact for core fallback.
-        openActivity(SceneFlutterActivity::class.java, baseIntent = intent)
+        val targetIntent = if (intent?.data != null) {
+            Intent(intent).apply { setClass(this@AccountSelectActivity2, SceneFlutterActivity::class.java) }
+        } else {
+            Intent(this, SceneFlutterActivity::class.java)
+        }
+        startActivity(targetIntent)
         finish() // Finish the account selection activity
     }
 
