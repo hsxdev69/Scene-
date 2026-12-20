@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../bridge/scene_bridge.g.dart';
 import '../bridge/scene_bridge_client.dart';
 
@@ -8,8 +10,8 @@ class _CacheEntry<T> {
   final DateTime fetchedAt;
 }
 
-/// Catalogue layer over the Pigeon bridge: handles caching, Stage queue
-/// selection, deduplication, and ranking without exposing provider names.
+/// Catalogue layer over the Pigeon bridge: handles disk + memory caching,
+/// Stage queue selection, deduplication, and ranking.
 class CatalogueRepository {
   CatalogueRepository(this._bridge);
 
@@ -17,16 +19,98 @@ class CatalogueRepository {
 
   static const Duration _homeTtl = Duration(hours: 3);
   static const Duration _detailTtl = Duration(hours: 24);
+  static const String _diskCacheKey = 'scene_home_sections_v1';
+  static const String _diskCacheTimeKey = 'scene_home_sections_ts_v1';
 
   _CacheEntry<List<HomeSection>>? _homeCache;
   final Map<String, _CacheEntry<MediaDetail>> _detailCache = {};
   final Map<String, List<MediaItem>> _searchCache = {};
 
+  /// Reads persisted home sections immediately for instant cold-start Stage.
+  Future<List<HomeSection>> getCachedHomeSections() async {
+    if (_homeCache != null) return _homeCache!.value;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_diskCacheKey);
+      if (raw == null || raw.isEmpty) return const [];
+      final decoded = jsonDecode(raw) as List<dynamic>;
+      final sections = decoded.map((s) {
+        final m = s as Map<String, dynamic>;
+        final items = (m['items'] as List<dynamic>).map((it) {
+          final im = it as Map<String, dynamic>;
+          return MediaItem(
+            id: im['id'] as String,
+            providerId: im['providerId'] as String,
+            title: im['title'] as String,
+            posterUrl: im['posterUrl'] as String?,
+            posterHeaders: (im['posterHeaders'] as Map<String, dynamic>?)?.map(
+              (k, v) => MapEntry(k, v.toString()),
+            ),
+            year: im['year'] as int?,
+            type: MediaType.values.firstWhere(
+              (t) => t.name == im['type'],
+              orElse: () => MediaType.other,
+            ),
+            quality: im['quality'] as String?,
+            score: (im['score'] as num?)?.toDouble(),
+          );
+        }).toList();
+        return HomeSection(
+          providerId: m['providerId'] as String,
+          name: m['name'] as String,
+          items: items,
+          horizontalImages: (m['horizontalImages'] as bool?) ?? false,
+        );
+      }).toList();
+
+      final tsMs = prefs.getInt(_diskCacheTimeKey) ?? 0;
+      _homeCache = _CacheEntry(
+        sections,
+        DateTime.fromMillisecondsSinceEpoch(tsMs),
+      );
+      return sections;
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<void> _saveHomeToDisk(List<HomeSection> sections) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final payload = sections
+          .map((s) => {
+                'providerId': s.providerId,
+                'name': s.name,
+                'horizontalImages': s.horizontalImages,
+                'items': s.items
+                    .map((it) => {
+                          'id': it.id,
+                          'providerId': it.providerId,
+                          'title': it.title,
+                          'posterUrl': it.posterUrl,
+                          'posterHeaders': it.posterHeaders,
+                          'year': it.year,
+                          'type': it.type.name,
+                          'quality': it.quality,
+                          'score': it.score,
+                        })
+                    .toList(),
+              })
+          .toList();
+      await prefs.setString(_diskCacheKey, jsonEncode(payload));
+      await prefs.setInt(
+        _diskCacheTimeKey,
+        DateTime.now().millisecondsSinceEpoch,
+      );
+    } catch (_) {}
+  }
+
   Future<List<HomeSection>> getHomeSections({bool forceRefresh = false}) async {
     final cached = _homeCache;
     if (!forceRefresh &&
         cached != null &&
-        DateTime.now().difference(cached.fetchedAt) < _homeTtl) {
+        DateTime.now().difference(cached.fetchedAt) < _homeTtl &&
+        cached.value.isNotEmpty) {
       return cached.value;
     }
 
@@ -43,6 +127,7 @@ class CatalogueRepository {
 
     if (sections.isNotEmpty) {
       _homeCache = _CacheEntry(sections, DateTime.now());
+      await _saveHomeToDisk(sections);
     }
     return sections;
   }
@@ -70,7 +155,10 @@ class CatalogueRepository {
     return queue;
   }
 
-  Future<MediaDetail> loadDetail(String mediaId, {bool forceRefresh = false}) async {
+  Future<MediaDetail> loadDetail(
+    String mediaId, {
+    bool forceRefresh = false,
+  }) async {
     final cached = _detailCache[mediaId];
     if (!forceRefresh &&
         cached != null &&
@@ -99,7 +187,8 @@ class CatalogueRepository {
     final byKey = <String, MediaItem>{};
 
     for (final item in items) {
-      final key = '${_normalize(item.title)}::${item.year ?? 0}::${item.type.name}';
+      final key =
+          '${_normalize(item.title)}::${item.year ?? 0}::${item.type.name}';
       final existing = byKey[key];
       if (existing == null || _metadataScore(item) > _metadataScore(existing)) {
         byKey[key] = item;

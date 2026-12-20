@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:scene_flutter_module/data/bridge/bridge_error.dart';
 import 'package:scene_flutter_module/data/bridge/scene_bridge.g.dart';
 import 'package:scene_flutter_module/data/bridge/scene_bridge_client.dart';
@@ -152,6 +153,10 @@ class _FakeBridgeClient implements SceneBridgeClient {
 }
 
 void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
   testWidgets('Shows clean retry state without extension/AniVortex mentions',
       (tester) async {
     await tester.pumpWidget(
@@ -164,7 +169,7 @@ void main() {
         child: const SceneApp(),
       ),
     );
-    await tester.pumpAndSettle();
+    await tester.pumpAndSettle(const Duration(seconds: 3));
 
     expect(find.text('Retry'), findsOneWidget);
     expect(find.textContaining('AniVortex'), findsNothing);
@@ -183,7 +188,7 @@ void main() {
         child: const SceneApp(),
       ),
     );
-    await tester.pumpAndSettle();
+    await tester.pumpAndSettle(const Duration(seconds: 3));
 
     // Stage renders title uppercase and hides provider name
     expect(find.text('SAMPLE FILM'), findsOneWidget);

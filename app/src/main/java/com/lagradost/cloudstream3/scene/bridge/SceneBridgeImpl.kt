@@ -101,19 +101,34 @@ class SceneBridgeImpl(
             if (!api.hasMainPage || api.mainPage.isEmpty()) {
                 throw BridgeException("notFound", "No home feed available.")
             }
+            val pageNum = page.toInt().coerceAtLeast(1)
+            val responses = if (api.sequentialMainPage) {
+                api.mainPage.map { pageData ->
+                    val req = MainPageRequest(pageData.name, pageData.data, pageData.horizontalImages)
+                    runCatching {
+                        withTimeout(HOME_TIMEOUT_MS) { api.getMainPage(pageNum, req) }
+                    }.getOrNull()
+                }
+            } else {
+                coroutineScope {
+                    api.mainPage.map { pageData ->
+                        async {
+                            val req = MainPageRequest(
+                                pageData.name,
+                                pageData.data,
+                                pageData.horizontalImages,
+                            )
+                            runCatching {
+                                withTimeout(HOME_TIMEOUT_MS) { api.getMainPage(pageNum, req) }
+                            }.getOrNull()
+                        }
+                    }.awaitAll()
+                }
+            }
+
             val collectedSections = mutableListOf<HomeSection>()
             var anyHasNext = false
-            for (pageData in api.mainPage) {
-                val request = MainPageRequest(
-                    name = pageData.name,
-                    data = pageData.data,
-                    horizontalImages = pageData.horizontalImages,
-                )
-                val response = runCatching {
-                    withTimeout(HOME_TIMEOUT_MS) {
-                        api.getMainPage(page.toInt().coerceAtLeast(1), request)
-                    }
-                }.getOrNull()
+            for (response in responses) {
                 if (response != null) {
                     collectedSections.addAll(response.items.map { mapHomeSection(api.name, it) })
                     if (response.hasNext) anyHasNext = true

@@ -8,6 +8,7 @@ import '../../features/browse/browse_screen.dart';
 import '../../features/detail/detail_screen.dart';
 import '../../features/discover/discover_screen.dart';
 import '../../features/search/search_screen.dart';
+import '../../features/splash/splash_screen.dart';
 import '../../features/stage/stage_screen.dart';
 import '../../shared/widgets/scene_poster.dart';
 
@@ -21,6 +22,7 @@ class SceneShell extends ConsumerStatefulWidget {
 class _SceneShellState extends ConsumerState<SceneShell> {
   int _tabIndex = 0; // 0: Home, 1: Discover, 2: Search, 3: My Space
   bool _stageMode = true;
+  bool _showSplash = true;
 
   List<HomeSection> _sections = const [];
   bool _loading = true;
@@ -29,27 +31,46 @@ class _SceneShellState extends ConsumerState<SceneShell> {
   @override
   void initState() {
     super.initState();
-    _loadCatalogue();
+    _loadWithCacheFirst();
+  }
+
+  Future<void> _loadWithCacheFirst() async {
+    final repo = ref.read(catalogueRepositoryProvider);
+    final cached = await repo.getCachedHomeSections();
+    if (mounted && cached.isNotEmpty) {
+      setState(() {
+        _sections = cached;
+        _loading = false;
+      });
+    }
+    await _loadCatalogue(forceRefresh: cached.isNotEmpty);
   }
 
   Future<void> _loadCatalogue({bool forceRefresh = false}) async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+    if (_sections.isEmpty) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
     try {
       final sections = await ref
           .read(catalogueRepositoryProvider)
           .getHomeSections(forceRefresh: forceRefresh);
       if (!mounted) return;
-      setState(() {
-        _sections = sections;
-        _loading = false;
-      });
+      if (sections.isNotEmpty) {
+        setState(() {
+          _sections = sections;
+          _loading = false;
+          _error = null;
+        });
+      } else {
+        setState(() => _loading = false);
+      }
     } on BridgeError catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e;
+        if (_sections.isEmpty) _error = e;
         _loading = false;
       });
     }
@@ -197,68 +218,80 @@ class _SceneShellState extends ConsumerState<SceneShell> {
       };
     }
 
-    return Scaffold(
-      backgroundColor: SceneColors.bg,
-      body: body,
-      bottomNavigationBar: Container(
-        decoration: const BoxDecoration(
-          color: SceneColors.surface,
-          border: Border(
-            top: BorderSide(color: SceneColors.surfaceRaised, width: 1),
-          ),
-        ),
-        child: SafeArea(
-          top: false,
-          child: SizedBox(
-            height: 64,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceAround,
-              children: [
-                _NavItem(
-                  icon: Icons.theaters_rounded,
-                  label: 'Home',
-                  active: _tabIndex == 0,
-                  onTap: () => setState(() => _tabIndex = 0),
-                ),
-                _NavItem(
-                  icon: Icons.explore_rounded,
-                  label: 'Discover',
-                  active: _tabIndex == 1,
-                  onTap: () => setState(() => _tabIndex = 1),
-                ),
-                GestureDetector(
-                  onTap: _openQuickLogSheet,
-                  child: Container(
-                    width: 48,
-                    height: 48,
-                    decoration: const BoxDecoration(
-                      color: SceneColors.butter,
-                      shape: BoxShape.circle,
+    return Stack(
+      children: [
+        Scaffold(
+          backgroundColor: SceneColors.bg,
+          body: body,
+          bottomNavigationBar: Container(
+            decoration: const BoxDecoration(
+              color: SceneColors.surface,
+              border: Border(
+                top: BorderSide(color: SceneColors.surfaceRaised, width: 1),
+              ),
+            ),
+            child: SafeArea(
+              top: false,
+              child: SizedBox(
+                height: 64,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceAround,
+                  children: [
+                    _NavItem(
+                      icon: Icons.theaters_rounded,
+                      label: 'Home',
+                      active: _tabIndex == 0,
+                      onTap: () => setState(() => _tabIndex = 0),
                     ),
-                    child: const Icon(
-                      Icons.add_rounded,
-                      color: SceneColors.bg,
-                      size: 28,
+                    _NavItem(
+                      icon: Icons.explore_rounded,
+                      label: 'Discover',
+                      active: _tabIndex == 1,
+                      onTap: () => setState(() => _tabIndex = 1),
                     ),
-                  ),
+                    GestureDetector(
+                      onTap: _openQuickLogSheet,
+                      child: Container(
+                        width: 48,
+                        height: 48,
+                        decoration: const BoxDecoration(
+                          color: SceneColors.butter,
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(
+                          Icons.add_rounded,
+                          color: SceneColors.bg,
+                          size: 28,
+                        ),
+                      ),
+                    ),
+                    _NavItem(
+                      icon: Icons.search_rounded,
+                      label: 'Search',
+                      active: _tabIndex == 2,
+                      onTap: () => setState(() => _tabIndex = 2),
+                    ),
+                    _NavItem(
+                      icon: Icons.person_rounded,
+                      label: 'My Space',
+                      active: _tabIndex == 3,
+                      onTap: () => setState(() => _tabIndex = 3),
+                    ),
+                  ],
                 ),
-                _NavItem(
-                  icon: Icons.search_rounded,
-                  label: 'Search',
-                  active: _tabIndex == 2,
-                  onTap: () => setState(() => _tabIndex = 2),
-                ),
-                _NavItem(
-                  icon: Icons.person_rounded,
-                  label: 'My Space',
-                  active: _tabIndex == 3,
-                  onTap: () => setState(() => _tabIndex = 3),
-                ),
-              ],
+              ),
             ),
           ),
         ),
-      ),
+        if (_showSplash)
+          Positioned.fill(
+            child: SceneSplashOverlay(
+              onFinished: () {
+                if (mounted) setState(() => _showSplash = false);
+              },
+            ),
+          ),
+      ],
     );
   }
 }
