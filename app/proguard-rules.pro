@@ -1,21 +1,24 @@
-# Add project specific ProGuard rules here.
-# You can control the set of applied configuration files using the
-# proguardFiles setting in build.gradle.kts.
-#
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
+# Keep CloudStream plugin-facing APIs intact for dynamically loaded .cs3 extensions
+-keep class com.lagradost.cloudstream3.** { *; }
+-keep interface com.lagradost.cloudstream3.** { *; }
+-keep class com.lagradost.nicehttp.** { *; }
+-keep class org.jsoup.** { *; }
+-keep class com.fasterxml.jackson.** { *; }
+-keep class kotlinx.serialization.** { *; }
+-keep class io.flutter.** { *; }
+-keep class com.lagradost.cloudstream3.scene.bridge.** { *; }
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
-
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
-
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod,SourceFile,LineNumberTable
+-dontwarn kotlin.**
+-dontwarn kotlinx.**
+-dontwarn org.slf4j.**
+-dontwarn java.lang.invoke.**
+-dontwarn javax.naming.**
+-dontwarn org.mozilla.javascript.**
+-dontwarn com.fasterxml.jackson.**
+-dontwarn okio.**
+-dontwarn okhttp3.**
+-dontwarn retrofit2.**
+-dontwarn org.bouncycastle.**
+-dontwarn org.conscrypt.**
+-dontwarn org.openjsse.**

@@ -41,11 +41,11 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Build SCENE Prerelease Debug APK
-        run: ./gradlew assemblePrereleaseDebug
+      - name: Build SCENE Prerelease Release APK (arm64-v8a)
+        run: ./gradlew assemblePrereleaseRelease
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: scene-prerelease-debug-apk
-          path: app/build/outputs/apk/prerelease/debug/*.apk
+          name: scene-prerelease-release-arm64-apk
+          path: app/build/outputs/apk/prerelease/release/*.apk

@@ -19,7 +19,7 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "CloudStream"
-include(":app", ":shared", ":library", ":docs", ":desktopApp")
+include(":app", ":shared", ":library")
 
 val flutterInclude = File(settingsDir, "flutter_module/.android/include_flutter.groovy")
 if (flutterInclude.exists()) {
