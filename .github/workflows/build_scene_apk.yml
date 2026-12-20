@@ -32,6 +32,7 @@ jobs:
         working-directory: flutter_module
         run: |
           flutter pub get
+          dart run pigeon --input pigeons/scene_bridge.dart
           flutter test
 
       - name: Grant execute permission for gradlew

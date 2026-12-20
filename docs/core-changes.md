@@ -10,3 +10,9 @@ Per `docs/SCENE-PRD-Antigravity.md` Section 5, every touch to the existing Cloud
 - `app/src/main/AndroidManifest.xml`: registered `.scene.SceneFlutterActivity` and added `tools:overrideLibrary` for `:flutter` to preserve `minSdk 23`.
 - `app/src/main/java/com/lagradost/cloudstream3/scene/SceneFlutterActivity.kt`: added minimal `FlutterActivity` host.
 - `app/src/main/java/com/lagradost/cloudstream3/ui/account/AccountSelectActivity2.kt`: routed `navigateToMainActivity()` to `SceneFlutterActivity` for Phase 0 launch proof.
+
+## Phase 1 — Pigeon Bridge Proof
+- `app/src/main/java/com/lagradost/cloudstream3/scene/bridge/SceneBridgeImpl.kt`: Kotlin adapter implementing Pigeon `SceneBridgeApi` over `APIHolder`, `PluginManager`, `MainAPI`, `LoadResponse`, and `ExtractorLink`.
+- `app/src/main/java/com/lagradost/cloudstream3/scene/ScenePlayerActivity.kt`: full-screen host for CloudStream's existing `GeneratorPlayer` (Media3) returning playback position/duration.
+- `app/src/main/java/com/lagradost/cloudstream3/scene/SceneFlutterActivity.kt`: loads installed CloudStream plugins on IO thread and wires `SceneBridgeApi.setUp(...)`.
+- `app/src/main/AndroidManifest.xml`: registered `.scene.ScenePlayerActivity`.
