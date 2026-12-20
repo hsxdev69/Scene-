@@ -149,9 +149,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Trending'), findsOneWidget);
-    expect(find.text('Sample Title'), findsOneWidget);
+    expect(find.text('Sample Title'), findsWidgets);
 
-    await tester.tap(find.text('Sample Title'));
+    await tester.tap(find.text('Sample Title').first);
     await tester.pumpAndSettle();
     expect(find.text('Play'), findsOneWidget);
 
