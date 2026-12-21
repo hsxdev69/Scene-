@@ -1,17 +1,21 @@
 package com.lagradost.cloudstream3.scene
 
 import android.app.Activity
+import android.app.PictureInPictureParams
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.text.TextUtils
+import android.util.Rational
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
@@ -34,11 +38,13 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.widget.NestedScrollView
 import com.google.android.material.bottomsheet.BottomSheetDialog
+import com.lagradost.cloudstream3.APIHolder
 import com.lagradost.cloudstream3.AnimeLoadResponse
 import com.lagradost.cloudstream3.CommonActivity
 import com.lagradost.cloudstream3.Episode
 import com.lagradost.cloudstream3.LoadResponse
 import com.lagradost.cloudstream3.R
+import com.lagradost.cloudstream3.SearchResponse
 import com.lagradost.cloudstream3.TvSeriesLoadResponse
 import com.lagradost.cloudstream3.ui.player.CSPlayerEvent
 import com.lagradost.cloudstream3.ui.player.ExtractorUri
@@ -47,9 +53,16 @@ import com.lagradost.cloudstream3.ui.player.NoVideoGenerator
 import com.lagradost.cloudstream3.ui.player.PlayerEventSource
 import com.lagradost.cloudstream3.ui.player.PlayerResize
 import com.lagradost.cloudstream3.ui.player.SubtitleData
+import com.lagradost.cloudstream3.ui.player.SubtitleOrigin
 import com.lagradost.cloudstream3.utils.ExtractorLink
 import com.lagradost.cloudstream3.utils.ExtractorLinkType
+import com.lagradost.cloudstream3.utils.ImageModuleCoil.loadImage
 import com.lagradost.cloudstream3.utils.Qualities
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.roundToInt
 
@@ -90,8 +103,9 @@ class SceneLinkListGenerator(
 
 /**
  * SCENE Cream/Red Portrait-First Player hosting CloudStream's Media3 [GeneratorPlayer].
- * Starts in Portrait (16:9 video + Cream info panel), rotates to Landscape on fullscreen tap
- * or device auto-rotate, and preserves playback position across orientation changes.
+ * Keeps the Media3/ExoPlayer engine untouched while providing SCENE's Portrait & Landscape HUD,
+ * orientation-aware Cream/Dark bottom sheets (no stock CloudStream dialogs), More Like This
+ * 2:3 poster cards, Lock (1s hold), Resize, and PiP.
  */
 class ScenePlayerActivity : AppCompatActivity() {
 
@@ -111,11 +125,13 @@ class ScenePlayerActivity : AppCompatActivity() {
         private const val COLOR_PAPER = 0xFFF4EDE1.toInt()
         private const val COLOR_PAPER_RAISED = 0xFFFBF7EE.toInt()
         private const val COLOR_INK = 0xFF17130E.toInt()
+        private const val COLOR_INK_RAISED = 0xFF231D16.toInt()
         private const val COLOR_INK_MUTED = 0xFF6E6455.toInt()
         private const val COLOR_HAIRLINE = 0xFFE3D8C4.toInt()
+        private const val COLOR_DARK_HAIRLINE = 0xFF3A3127.toInt()
         private const val COLOR_RED = 0xFFC1272D.toInt()
         private const val COLOR_CREAM = 0xFFF5F0E6.toInt()
-        private const val COLOR_FROST = 0x7A17130E.toInt()
+        private const val COLOR_FROST = 0x8A17130E.toInt()
     }
 
     private var playerFragment: GeneratorPlayer? = null
@@ -128,6 +144,7 @@ class ScenePlayerActivity : AppCompatActivity() {
 
     private var bundle: CachedSourceBundle? = null
     private var episodesList: List<Episode> = emptyList()
+    private val activityScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
 
     private lateinit var videoWrapper: FrameLayout
     private lateinit var videoContainer: FrameLayout
@@ -138,33 +155,38 @@ class ScenePlayerActivity : AppCompatActivity() {
     // Overlay views
     private lateinit var controlsContainer: FrameLayout
     private lateinit var thinProgressBar: ProgressBar
+    private lateinit var bufferingSpinner: ProgressBar
     private lateinit var lockBlocker: FrameLayout
     private lateinit var unlockPill: TextView
+    private lateinit var leftLockBtn: ImageButton
     private lateinit var playPauseBtn: ImageButton
     private lateinit var seekBar: SeekBar
     private lateinit var timeText: TextView
     private lateinit var landscapeHeader: LinearLayout
     private lateinit var landscapeTitle: TextView
     private lateinit var landscapeSubtitle: TextView
+    private lateinit var landscapeSourcesBtn: ImageButton
     private lateinit var portraitPrevBtn: ImageButton
     private lateinit var portraitNextBtn: ImageButton
     private lateinit var landscapeRewindWrap: LinearLayout
     private lateinit var landscapeForwardWrap: LinearLayout
-    private lateinit var landscapeChipsRow: LinearLayout
+    private lateinit var landscapeControlsGroup: LinearLayout
+    private lateinit var pipBtn: ImageButton
     private lateinit var fullscreenBtn: ImageButton
-    private lateinit var qualityChipText: TextView
-    private lateinit var speedChipText: TextView
 
-    // Portrait panel views
+    // Portrait panel chips
     private var portraitSubtitlesChip: TextView? = null
     private var portraitQualityChip: TextView? = null
     private var portraitSpeedChip: TextView? = null
 
     private var controlsVisible = true
     private var isLocked = false
+    private var isInPip = false
     private var currentSpeed = 1.0f
     private var currentResize = PlayerResize.Fit
+    private var currentSubtitleLabel = "Off"
     private var isSeeking = false
+    private var lastPositionTickMs = -1L
 
     private val uiHandler = Handler(Looper.getMainLooper())
     private val autoHideRunnable = Runnable { setControlsVisible(false) }
@@ -258,7 +280,28 @@ class ScenePlayerActivity : AppCompatActivity() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        applyOrientationLayout(newConfig.orientation)
+        if (!isInPip) {
+            applyOrientationLayout(newConfig.orientation)
+        }
+    }
+
+    override fun onPictureInPictureModeChanged(
+        isInPictureInPictureMode: Boolean,
+        newConfig: Configuration,
+    ) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        isInPip = isInPictureInPictureMode
+        if (isInPictureInPictureMode) {
+            controlsContainer.visibility = View.GONE
+            thinProgressBar.visibility = View.GONE
+            portraitPanel.visibility = View.GONE
+            videoWrapper.layoutParams = (videoWrapper.layoutParams as LinearLayout.LayoutParams).apply {
+                width = ViewGroup.LayoutParams.MATCH_PARENT
+                height = ViewGroup.LayoutParams.MATCH_PARENT
+            }
+        } else {
+            applyOrientationLayout(newConfig.orientation)
+        }
     }
 
     fun onVideoTapped() {
@@ -294,7 +337,6 @@ class ScenePlayerActivity : AppCompatActivity() {
             .replace(videoContainer.id, fragment)
             .commit()
 
-        // Apply saved resize mode once player view is attached
         uiHandler.postDelayed({
             playerFragment?.sceneResize(currentResize, showToast = false)
         }, 350L)
@@ -315,9 +357,12 @@ class ScenePlayerActivity : AppCompatActivity() {
             insetsController.hide(WindowInsetsCompat.Type.systemBars())
 
             landscapeHeader.visibility = View.VISIBLE
+            landscapeSourcesBtn.visibility = View.VISIBLE
             landscapeRewindWrap.visibility = View.VISIBLE
             landscapeForwardWrap.visibility = View.VISIBLE
-            landscapeChipsRow.visibility = View.VISIBLE
+            landscapeControlsGroup.visibility = View.VISIBLE
+            leftLockBtn.visibility = View.VISIBLE
+            pipBtn.visibility = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) View.VISIBLE else View.GONE
             portraitPrevBtn.visibility = View.GONE
             portraitNextBtn.visibility = View.GONE
             fullscreenBtn.setImageResource(android.R.drawable.ic_menu_close_clear_cancel)
@@ -335,9 +380,11 @@ class ScenePlayerActivity : AppCompatActivity() {
             insetsController.show(WindowInsetsCompat.Type.systemBars())
 
             landscapeHeader.visibility = View.GONE
+            landscapeSourcesBtn.visibility = View.GONE
             landscapeRewindWrap.visibility = View.GONE
             landscapeForwardWrap.visibility = View.GONE
-            landscapeChipsRow.visibility = View.GONE
+            landscapeControlsGroup.visibility = View.GONE
+            leftLockBtn.visibility = View.GONE
             val hasSeriesEps = episodesList.size > 1
             portraitPrevBtn.visibility = if (hasSeriesEps) View.VISIBLE else View.GONE
             portraitNextBtn.visibility = if (hasSeriesEps) View.VISIBLE else View.GONE
@@ -364,6 +411,17 @@ class ScenePlayerActivity : AppCompatActivity() {
                 requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             }
         }, 1200L)
+    }
+
+    private fun enterPipIfSupported() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            runCatching {
+                val params = PictureInPictureParams.Builder()
+                    .setAspectRatio(Rational(16, 9))
+                    .build()
+                enterPictureInPictureMode(params)
+            }
+        }
     }
 
     private fun setControlsVisible(visible: Boolean) {
@@ -400,9 +458,8 @@ class ScenePlayerActivity : AppCompatActivity() {
         // Thin 3dp red progress bar visible even when controls hide
         thinProgressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 1000
-            progressDrawable = GradientDrawable().apply { setColor(COLOR_RED) }
-            progressTintList = android.content.res.ColorStateList.valueOf(COLOR_RED)
-            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0x44FFFFFF)
+            progressTintList = ColorStateList.valueOf(COLOR_RED)
+            progressBackgroundTintList = ColorStateList.valueOf(0x44FFFFFF)
             visibility = View.GONE
         }
         overlayLayer.addView(
@@ -412,6 +469,16 @@ class ScenePlayerActivity : AppCompatActivity() {
                 dp(3),
                 Gravity.BOTTOM,
             ),
+        )
+
+        // Custom Cream/Red buffering spinner
+        bufferingSpinner = ProgressBar(this).apply {
+            indeterminateTintList = ColorStateList.valueOf(COLOR_RED)
+            visibility = View.GONE
+        }
+        overlayLayer.addView(
+            bufferingSpinner,
+            FrameLayout.LayoutParams(dp(44), dp(44), Gravity.CENTER),
         )
 
         controlsContainer = FrameLayout(this)
@@ -453,10 +520,9 @@ class ScenePlayerActivity : AppCompatActivity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(14), dp(12), dp(14), dp(8))
         }
-        val backBtn = makeFrostedCircleButton(android.R.drawable.ic_media_previous) {
+        val backBtn = makeFrostedCircleButton(androidx.appcompat.R.drawable.abc_ic_ab_back_material) {
             onBackPressedDispatcher.onBackPressed()
         }
-        backBtn.setImageResource(androidx.appcompat.R.drawable.abc_ic_ab_back_material)
         topBar.addView(backBtn)
 
         landscapeHeader = LinearLayout(this).apply {
@@ -472,17 +538,16 @@ class ScenePlayerActivity : AppCompatActivity() {
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
         }
+        val subLabel = currentEpisodeLabel() ?: bundle?.detail?.year?.takeIf { it > 1900 }?.toString() ?: ""
         landscapeSubtitle = TextView(this).apply {
-            text = currentEpisodeLabel() ?: ""
+            text = subLabel
             setTextColor(0xCCFAF5EB.toInt())
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
-            visibility = if (text.isNotEmpty()) View.VISIBLE else View.GONE
+            visibility = if (subLabel.isNotEmpty()) View.VISIBLE else View.GONE
         }
-        val redUnderline = View(this).apply {
-            setBackgroundColor(COLOR_RED)
-        }
+        val redUnderline = View(this).apply { setBackgroundColor(COLOR_RED) }
         landscapeHeader.addView(landscapeTitle)
         landscapeHeader.addView(landscapeSubtitle)
         landscapeHeader.addView(
@@ -494,17 +559,21 @@ class ScenePlayerActivity : AppCompatActivity() {
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
         )
 
-        // Spacer for portrait when landscapeHeader is GONE
         val spacer = View(this)
         topBar.addView(spacer, LinearLayout.LayoutParams(0, 1, 0.01f))
 
-        val ccBtn = makeFrostedTextButton("CC") {
-            playerFragment?.sceneOpenSubtitlesAndTracks()
-        }
+        landscapeSourcesBtn = makeFrostedCircleButton(android.R.drawable.ic_menu_sort_by_size) {
+            showSourcesSheet()
+        }.apply { visibility = View.GONE }
+        val ccBtn = makeFrostedTextButton("CC") { showSubtitlesSheet() }
         val settingsBtn = makeFrostedCircleButton(android.R.drawable.ic_menu_preferences) {
-            showPlayerSettingsSheet()
+            showPlaybackSettingsSheet()
         }
-        topBar.addView(ccBtn)
+        topBar.addView(landscapeSourcesBtn)
+        topBar.addView(
+            ccBtn,
+            LinearLayout.LayoutParams(dp(38), dp(38)).apply { marginStart = dp(8) },
+        )
         topBar.addView(
             settingsBtn,
             LinearLayout.LayoutParams(dp(38), dp(38)).apply { marginStart = dp(8) },
@@ -512,6 +581,17 @@ class ScenePlayerActivity : AppCompatActivity() {
         controlsContainer.addView(
             topBar,
             FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP),
+        )
+
+        // Left-center Lock button (landscape)
+        leftLockBtn = makeFrostedCircleButton(android.R.drawable.ic_lock_lock) {
+            setLocked(true)
+        }.apply { visibility = View.GONE }
+        controlsContainer.addView(
+            leftLockBtn,
+            FrameLayout.LayoutParams(dp(40), dp(40), Gravity.CENTER_VERTICAL or Gravity.START).apply {
+                marginStart = dp(16)
+            },
         )
 
         // Center controls: Portrait (Prev, Play, Next) / Landscape (-10s, Play, +10s)
@@ -576,16 +656,16 @@ class ScenePlayerActivity : AppCompatActivity() {
             FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER),
         )
 
-        // Bottom bar: SeekBar + time + landscape chips + fullscreen
+        // Bottom bar: SeekBar + time + Resize + PiP + Fullscreen
         val bottomCol = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(6), dp(12), dp(8))
         }
         seekBar = SeekBar(this).apply {
             max = 1000
-            progressTintList = android.content.res.ColorStateList.valueOf(COLOR_RED)
-            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0x55FFFFFF)
-            thumbTintList = android.content.res.ColorStateList.valueOf(COLOR_CREAM)
+            progressTintList = ColorStateList.valueOf(COLOR_RED)
+            progressBackgroundTintList = ColorStateList.valueOf(0x55FFFFFF)
+            thumbTintList = ColorStateList.valueOf(COLOR_CREAM)
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
                     if (fromUser) {
@@ -629,21 +709,16 @@ class ScenePlayerActivity : AppCompatActivity() {
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
         )
 
-        landscapeChipsRow = LinearLayout(this).apply {
+        landscapeControlsGroup = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             visibility = View.GONE
         }
-        qualityChipText = makeLandscapeChip(currentQualityLabel()) { showSourcesSheet() }
-        speedChipText = makeLandscapeChip("${formatSpeed(currentSpeed)}") { showSpeedSheet() }
         val resizeBtn = makeSmallIconBtn(android.R.drawable.ic_menu_zoom) { cycleResizeMode() }
-        val lockBtn = makeSmallIconBtn(android.R.drawable.ic_lock_lock) { setLocked(true) }
-
-        landscapeChipsRow.addView(qualityChipText)
-        landscapeChipsRow.addView(speedChipText)
-        landscapeChipsRow.addView(resizeBtn)
-        landscapeChipsRow.addView(lockBtn)
-        bottomRow.addView(landscapeChipsRow)
+        pipBtn = makeSmallIconBtn(android.R.drawable.ic_menu_gallery) { enterPipIfSupported() }
+        landscapeControlsGroup.addView(resizeBtn)
+        landscapeControlsGroup.addView(pipBtn)
+        bottomRow.addView(landscapeControlsGroup)
 
         fullscreenBtn = makeSmallIconBtn(android.R.drawable.ic_menu_crop) {
             toggleFullscreen()
@@ -656,7 +731,7 @@ class ScenePlayerActivity : AppCompatActivity() {
             FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM),
         )
 
-        // Lock overlay blocker
+        // Lock overlay blocker (left-center unlock pill, 1s press-and-hold)
         lockBlocker = FrameLayout(this).apply {
             visibility = View.GONE
             isClickable = true
@@ -674,7 +749,7 @@ class ScenePlayerActivity : AppCompatActivity() {
             setTextColor(COLOR_CREAM)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             setPadding(dp(12), dp(8), dp(12), dp(8))
-            alpha = 0.72f
+            alpha = 0.78f
             background = GradientDrawable().apply {
                 setColor(COLOR_FROST)
                 cornerRadius = dp(999).toFloat()
@@ -689,7 +764,7 @@ class ScenePlayerActivity : AppCompatActivity() {
                     }
                     MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                         uiHandler.removeCallbacks(unlockHoldRunnable)
-                        v.alpha = 0.72f
+                        v.alpha = 0.78f
                         if (event.action == MotionEvent.ACTION_UP) {
                             Toast.makeText(
                                 this@ScenePlayerActivity,
@@ -708,11 +783,8 @@ class ScenePlayerActivity : AppCompatActivity() {
             FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.BOTTOM or Gravity.START,
-            ).apply {
-                marginStart = dp(16)
-                bottomMargin = dp(16)
-            },
+                Gravity.CENTER_VERTICAL or Gravity.START,
+            ).apply { marginStart = dp(16) },
         )
         overlayLayer.addView(
             lockBlocker,
@@ -727,7 +799,6 @@ class ScenePlayerActivity : AppCompatActivity() {
         portraitContent.removeAllViews()
         val detail = bundle?.detail
 
-        // Eyebrow NOW PLAYING
         portraitContent.addView(
             TextView(this).apply {
                 text = "NOW PLAYING"
@@ -738,7 +809,6 @@ class ScenePlayerActivity : AppCompatActivity() {
             },
         )
 
-        // Serif title
         portraitContent.addView(
             TextView(this).apply {
                 text = detail?.name ?: "Now Playing"
@@ -750,7 +820,6 @@ class ScenePlayerActivity : AppCompatActivity() {
             },
         )
 
-        // Meta line
         val metaParts = buildList {
             currentEpisodeLabel()?.let { add(it) }
             detail?.year?.let { if (it > 1900) add("$it") }
@@ -769,14 +838,10 @@ class ScenePlayerActivity : AppCompatActivity() {
         }
 
         // Control chips row: Quality, Subtitles, Speed, Sources
-        val chipsScroll = HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-        }
-        val chipsRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-        }
-        val qChip = makeCreamChip("Quality ${currentQualityLabel()}") { showSourcesSheet() }
-        val sChip = makeCreamChip("Subtitles") { playerFragment?.sceneOpenSubtitlesAndTracks() }
+        val chipsScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+        val chipsRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val qChip = makeCreamChip("Quality ${currentQualityLabel()}") { showQualitySheet() }
+        val sChip = makeCreamChip("Subtitles") { showSubtitlesSheet() }
         val spChip = makeCreamChip("Speed ${formatSpeed(currentSpeed)}") { showSpeedSheet() }
         val srcChip = makeCreamChip("Sources") { showSourcesSheet() }
         portraitQualityChip = qChip
@@ -790,7 +855,7 @@ class ScenePlayerActivity : AppCompatActivity() {
         chipsScroll.addView(chipsRow)
         portraitContent.addView(chipsScroll)
 
-        // Next Episode red pill (series only)
+        // Episodes (series) OR More Like This 2:3 Poster Row (movies)
         val currentIdx = episodesList.indexOfFirst { it.data == episodeId }
         val hasNext = episodesList.size > 1 && currentIdx in 0 until episodesList.lastIndex
         if (hasNext) {
@@ -818,7 +883,6 @@ class ScenePlayerActivity : AppCompatActivity() {
             )
         }
 
-        // Episodes list (series)
         if (episodesList.isNotEmpty()) {
             portraitContent.addView(
                 TextView(this).apply {
@@ -844,20 +908,245 @@ class ScenePlayerActivity : AppCompatActivity() {
                         setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
                         typeface = Typeface.SERIF
                         setTypeface(typeface, Typeface.BOLD)
-                        setPadding(0, dp(22), 0, dp(10))
+                        setPadding(0, dp(20), 0, dp(10))
                     },
                 )
-                recs.take(8).forEach { rec ->
-                    portraitContent.addView(
-                        TextView(this).apply {
-                            text = "• ${rec.name}"
-                            setTextColor(COLOR_INK_MUTED)
-                            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-                            setPadding(0, dp(4), 0, dp(4))
-                        },
+                val recScroll = HorizontalScrollView(this).apply {
+                    isHorizontalScrollBarEnabled = false
+                }
+                val recRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                recs.take(12).forEach { rec ->
+                    recRow.addView(buildRecommendationPosterCard(rec))
+                }
+                recScroll.addView(recRow)
+                portraitContent.addView(recScroll)
+            }
+        }
+
+        // Synopsis (3 lines) + Cast (only if data exists, never N/A)
+        val plot = detail?.plot?.trim()
+        if (!plot.isNullOrBlank()) {
+            portraitContent.addView(
+                TextView(this).apply {
+                    text = "Story"
+                    setTextColor(COLOR_INK)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+                    typeface = Typeface.SERIF
+                    setTypeface(typeface, Typeface.BOLD)
+                    setPadding(0, dp(20), 0, dp(6))
+                },
+            )
+            portraitContent.addView(
+                TextView(this).apply {
+                    text = plot
+                    setTextColor(COLOR_INK_MUTED)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                    maxLines = 3
+                    ellipsize = TextUtils.TruncateAt.END
+                    setLineSpacing(0f, 1.25f)
+                },
+            )
+        }
+
+        val castNames = detail?.actors
+            ?.mapNotNull { it.actor.name.trim().takeIf { n -> n.isNotEmpty() } }
+            ?.take(8)
+            .orEmpty()
+        if (castNames.isNotEmpty()) {
+            portraitContent.addView(
+                TextView(this).apply {
+                    text = "Cast"
+                    setTextColor(COLOR_INK)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+                    typeface = Typeface.SERIF
+                    setTypeface(typeface, Typeface.BOLD)
+                    setPadding(0, dp(16), 0, dp(4))
+                },
+            )
+            portraitContent.addView(
+                TextView(this).apply {
+                    text = castNames.joinToString(" • ")
+                    setTextColor(COLOR_INK_MUTED)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                },
+            )
+        }
+    }
+
+    private fun buildRecommendationPosterCard(rec: SearchResponse): View {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(dp(112), ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                marginEnd = dp(12)
+            }
+            setOnClickListener { openRecommendationDetail(rec) }
+        }
+
+        val posterBox = FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(112), dp(168))
+            background = GradientDrawable().apply {
+                setColor(COLOR_PAPER_RAISED)
+                cornerRadius = dp(12).toFloat()
+                setStroke(1, COLOR_HAIRLINE)
+            }
+            clipToOutline = true
+        }
+
+        // Serif initial placeholder underneath
+        val initialText = rec.name.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "S"
+        posterBox.addView(
+            TextView(this).apply {
+                text = initialText
+                setTextColor(COLOR_RED)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 28f)
+                typeface = Typeface.SERIF
+                setTypeface(typeface, Typeface.BOLD)
+                gravity = Gravity.CENTER
+            },
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
+        )
+
+        val posterUrl = rec.posterUrl
+        if (!posterUrl.isNullOrBlank()) {
+            val img = ImageView(this).apply {
+                scaleType = ImageView.ScaleType.CENTER_CROP
+            }
+            img.loadImage(posterUrl, rec.posterHeaders)
+            posterBox.addView(
+                img,
+                FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
+            )
+        }
+
+        card.addView(posterBox)
+        card.addView(
+            TextView(this).apply {
+                text = rec.name
+                setTextColor(COLOR_INK)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                typeface = Typeface.SERIF
+                setTypeface(typeface, Typeface.BOLD)
+                maxLines = 2
+                ellipsize = TextUtils.TruncateAt.END
+                setPadding(0, dp(6), 0, 0)
+            },
+        )
+        return card
+    }
+
+    private fun openRecommendationDetail(rec: SearchResponse) {
+        val player = playerFragment?.player
+        val wasPlaying = player?.getIsPlaying() == true
+        if (wasPlaying) {
+            player?.handleEvent(CSPlayerEvent.Pause, PlayerEventSource.UI)
+        }
+
+        val dialog = BottomSheetDialog(this)
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(14), dp(20), dp(26))
+            background = GradientDrawable().apply {
+                setColor(COLOR_PAPER)
+                cornerRadii = floatArrayOf(
+                    dp(24).toFloat(), dp(24).toFloat(),
+                    dp(24).toFloat(), dp(24).toFloat(),
+                    0f, 0f, 0f, 0f,
+                )
+            }
+        }
+        root.addView(makeDragHandle(COLOR_HAIRLINE))
+        root.addView(
+            TextView(this).apply {
+                text = rec.name
+                setTextColor(COLOR_INK)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 24f)
+                typeface = Typeface.SERIF
+                setTypeface(typeface, Typeface.BOLD)
+                setPadding(0, dp(8), 0, dp(6))
+            },
+        )
+        root.addView(
+            TextView(this).apply {
+                text = "Tap below to watch this title, or press Back to resume your current film."
+                setTextColor(COLOR_INK_MUTED)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                setPadding(0, 0, 0, dp(16))
+            },
+        )
+        val playBtn = TextView(this).apply {
+            text = "Play ${rec.name}"
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTypeface(typeface, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            setPadding(dp(16), dp(13), dp(16), dp(13))
+            background = GradientDrawable().apply {
+                setColor(COLOR_RED)
+                cornerRadius = dp(999).toFloat()
+            }
+            setOnClickListener {
+                dialog.dismiss()
+                loadAndPlayRecommendation(rec)
+            }
+        }
+        root.addView(playBtn)
+        dialog.setOnDismissListener {
+            if (wasPlaying) {
+                playerFragment?.player?.handleEvent(CSPlayerEvent.Play, PlayerEventSource.UI)
+            }
+        }
+        dialog.setContentView(root)
+        dialog.show()
+    }
+
+    private fun loadAndPlayRecommendation(rec: SearchResponse) {
+        val apiName = bundle?.detail?.apiName ?: rec.apiName
+        val api = APIHolder.getApiFromNameNull(apiName) ?: return
+        Toast.makeText(this, "Loading ${rec.name}…", Toast.LENGTH_SHORT).show()
+        activityScope.launch {
+            val loaded = withContext(Dispatchers.IO) { runCatching { api.load(rec.url) }.getOrNull() }
+            if (loaded == null) {
+                Toast.makeText(this@ScenePlayerActivity, "Could not load ${rec.name}", Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            val dataUrl = when (loaded) {
+                is TvSeriesLoadResponse -> loaded.episodes.firstOrNull()?.data
+                is AnimeLoadResponse -> loaded.episodes.values.flatten().firstOrNull()?.data
+                else -> loaded.url
+            } ?: loaded.url
+
+            val links = mutableListOf<ExtractorLink>()
+            val subs = mutableListOf<SubtitleData>()
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    api.loadLinks(
+                        data = dataUrl,
+                        isCasting = false,
+                        subtitleCallback = { subs.add(com.lagradost.cloudstream3.ui.player.PlayerSubtitleHelper.getSubtitleData(it)) },
+                        callback = { links.add(it) },
                     )
                 }
             }
+            if (links.isEmpty()) {
+                Toast.makeText(this@ScenePlayerActivity, "No streams found", Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            val newBundle = CachedSourceBundle(
+                mediaId = "${api.name}::${rec.url}",
+                episodeId = dataUrl,
+                links = links,
+                subtitles = subs,
+                detail = loaded,
+            )
+            bundle = newBundle
+            episodesList = extractEpisodes(loaded)
+            episodeId = dataUrl
+            selectedIndex = 0
+            resumePositionMs = 0L
+            resumeApplied = false
+            attachPlayerFragment(newBundle, 0)
+            buildPortraitInfoPanel()
+            landscapeTitle.text = loaded.name
         }
     }
 
@@ -875,13 +1164,7 @@ class ScenePlayerActivity : AppCompatActivity() {
                 )
             }
             setOnClickListener {
-                if (!isCurrent) {
-                    Toast.makeText(
-                        this@ScenePlayerActivity,
-                        "Select episode from Detail to switch streams",
-                        Toast.LENGTH_SHORT,
-                    ).show()
-                }
+                if (!isCurrent) switchToEpisode(ep)
             }
         }
         val numView = TextView(this).apply {
@@ -945,27 +1228,179 @@ class ScenePlayerActivity : AppCompatActivity() {
         val idx = episodesList.indexOfFirst { it.data == episodeId }
         val nextIdx = idx + delta
         if (nextIdx in episodesList.indices) {
-            Toast.makeText(
-                this,
-                "Episode ${episodesList[nextIdx].episode ?: (nextIdx + 1)} — return to Detail to load its streams",
-                Toast.LENGTH_SHORT,
-            ).show()
+            switchToEpisode(episodesList[nextIdx])
+        }
+    }
+
+    private fun switchToEpisode(ep: Episode) {
+        val detail = bundle?.detail ?: return
+        val api = APIHolder.getApiFromNameNull(detail.apiName) ?: return
+        Toast.makeText(this, "Loading ${ep.name ?: "Episode"}…", Toast.LENGTH_SHORT).show()
+        activityScope.launch {
+            val links = mutableListOf<ExtractorLink>()
+            val subs = mutableListOf<SubtitleData>()
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    api.loadLinks(
+                        data = ep.data,
+                        isCasting = false,
+                        subtitleCallback = { subs.add(com.lagradost.cloudstream3.ui.player.PlayerSubtitleHelper.getSubtitleData(it)) },
+                        callback = { links.add(it) },
+                    )
+                }
+            }
+            if (links.isEmpty()) {
+                Toast.makeText(this@ScenePlayerActivity, "No streams for this episode", Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            val newBundle = CachedSourceBundle(
+                mediaId = mediaId,
+                episodeId = ep.data,
+                links = links,
+                subtitles = subs,
+                detail = detail,
+            )
+            bundle = newBundle
+            episodeId = ep.data
+            selectedIndex = 0
+            resumePositionMs = 0L
+            resumeApplied = false
+            attachPlayerFragment(newBundle, 0)
+            buildPortraitInfoPanel()
+            landscapeSubtitle.text = currentEpisodeLabel() ?: ""
+        }
+    }
+
+    // ==================== CUSTOM SCENE SHEETS (NO OLD CLOUDSTREAM DIALOGS) ====================
+
+    private fun showSubtitlesSheet() {
+        val player = playerFragment?.player ?: return
+        val tracks = runCatching { player.getVideoTracks() }.getOrNull()
+        val subs = buildList {
+            addAll(bundle?.subtitles.orEmpty())
+            tracks?.allTextTracks.orEmpty().forEach { tt ->
+                val label = tt.label ?: tt.language ?: "Subtitle"
+                if (none { it.originalName.equals(label, ignoreCase = true) }) {
+                    add(
+                        SubtitleData(
+                            originalName = label,
+                            nameSuffix = "",
+                            url = tt.id.orEmpty(),
+                            origin = SubtitleOrigin.EMBEDDED_IN_VIDEO,
+                            mimeType = tt.sampleMimeType ?: "text/vtt",
+                            headers = emptyMap(),
+                            languageCode = tt.language,
+                        ),
+                    )
+                }
+            }
+        }.sortedBy { sub ->
+            val l = "${sub.originalName} ${sub.languageCode.orEmpty()}".lowercase()
+            when {
+                l.contains("hindi") || l.contains("hin") || l == "hi" -> 0
+                l.contains("english") || l.contains("eng") || l == "en" -> 1
+                else -> 2
+            }
+        }
+
+        showSceneSheet("Subtitles") { container, dialog ->
+            container.addView(
+                makeSheetOptionRow("Off", currentSubtitleLabel == "Off") {
+                    currentSubtitleLabel = "Off"
+                    player.setPreferredSubtitles(null)
+                    portraitSubtitlesChip?.text = "Subtitles Off"
+                    dialog.dismiss()
+                },
+            )
+            subs.forEach { sub ->
+                val label = sub.originalName.ifBlank { sub.languageCode ?: "Subtitle" }
+                container.addView(
+                    makeSheetOptionRow(label, currentSubtitleLabel == label) {
+                        currentSubtitleLabel = label
+                        player.setPreferredSubtitles(sub)
+                        portraitSubtitlesChip?.text = "Subtitles $label"
+                        dialog.dismiss()
+                    },
+                )
+            }
+        }
+    }
+
+    private fun showAudioSheet() {
+        val player = playerFragment?.player ?: return
+        val tracks = runCatching { player.getVideoTracks() }.getOrNull()
+        val audioTracks = tracks?.allAudioTracks.orEmpty().sortedBy { t ->
+            val l = "${t.label.orEmpty()} ${t.language.orEmpty()}".lowercase()
+            when {
+                l.contains("hindi") || l.contains("hin") || l == "hi" -> 0
+                l.contains("english") || l.contains("eng") || l == "en" -> 1
+                else -> 2
+            }
+        }
+        val currentAudio = tracks?.currentAudioTrack
+        showSceneSheet("Audio Language") { container, dialog ->
+            if (audioTracks.isEmpty()) {
+                container.addView(
+                    makeSheetOptionRow("Default Audio", true) { dialog.dismiss() },
+                )
+            } else {
+                audioTracks.forEach { track ->
+                    val label = track.label?.takeIf { it.isNotBlank() }
+                        ?: track.language?.uppercase()
+                        ?: "Audio"
+                    val isCurrent = currentAudio?.id == track.id &&
+                        currentAudio?.formatIndex == track.formatIndex
+                    container.addView(
+                        makeSheetOptionRow(label, isCurrent) {
+                            player.setPreferredAudioTrack(track.language, track.id, track.formatIndex)
+                            dialog.dismiss()
+                        },
+                    )
+                }
+            }
+        }
+    }
+
+    private fun showQualitySheet() {
+        val player = playerFragment?.player ?: return
+        val tracks = runCatching { player.getVideoTracks() }.getOrNull()
+        val videoTracks = tracks?.allVideoTracks.orEmpty()
+            .sortedByDescending { it.height ?: 0 }
+        val currentVideo = tracks?.currentVideoTrack
+
+        showSceneSheet("Quality") { container, dialog ->
+            container.addView(
+                makeSheetOptionRow("Auto", currentVideo == null) {
+                    player.setMaxVideoSize(Int.MAX_VALUE, Int.MAX_VALUE, null)
+                    portraitQualityChip?.text = "Quality Auto"
+                    dialog.dismiss()
+                },
+            )
+            videoTracks.forEach { vt ->
+                val label = vt.label?.takeIf { it.isNotBlank() }
+                    ?: if ((vt.height ?: 0) > 0) "${vt.height}p" else "Stream"
+                val isCurrent = currentVideo?.id == vt.id
+                container.addView(
+                    makeSheetOptionRow(label, isCurrent) {
+                        val w = vt.width ?: Int.MAX_VALUE
+                        val h = vt.height ?: Int.MAX_VALUE
+                        player.setMaxVideoSize(w, h, vt.id)
+                        portraitQualityChip?.text = "Quality $label"
+                        dialog.dismiss()
+                    },
+                )
+            }
         }
     }
 
     private fun showSpeedSheet() {
         val speeds = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
-        showCreamSheet("Playback Speed") { container, dialog ->
+        showSceneSheet("Playback Speed") { container, dialog ->
             speeds.forEach { spd ->
-                val active = spd == currentSpeed
                 container.addView(
-                    makeSheetOptionRow(
-                        label = formatSpeed(spd),
-                        selected = active,
-                    ) {
+                    makeSheetOptionRow(formatSpeed(spd), spd == currentSpeed) {
                         currentSpeed = spd
                         playerFragment?.sceneSetSpeed(spd)
-                        speedChipText.text = formatSpeed(spd)
                         portraitSpeedChip?.text = "Speed ${formatSpeed(spd)}"
                         dialog.dismiss()
                     },
@@ -976,21 +1411,26 @@ class ScenePlayerActivity : AppCompatActivity() {
 
     private fun showSourcesSheet() {
         val currentBundle = bundle ?: return
-        showCreamSheet("Select Stream") { container, dialog ->
-            currentBundle.links.forEachIndexed { idx, link ->
+        val indexed = currentBundle.links.mapIndexed { idx, link -> idx to link }
+            .sortedBy { (_, link) ->
+                val text = "${link.name} ${link.source}".lowercase()
+                when {
+                    text.contains("hindi") || text.contains("hin") || text.contains("dual") -> 0
+                    text.contains("english") || text.contains("eng") -> 1
+                    else -> 2
+                }
+            }
+        showSceneSheet("Select Stream") { container, dialog ->
+            indexed.forEach { (idx, link) ->
                 val q = Qualities.getStringByInt(link.quality).ifBlank { "Auto" }
                 val label = "${link.name.ifBlank { link.source }} • $q"
                 container.addView(
-                    makeSheetOptionRow(
-                        label = label,
-                        selected = idx == selectedIndex,
-                    ) {
+                    makeSheetOptionRow(label, idx == selectedIndex) {
                         val pos = playerFragment?.player?.getPosition() ?: 0L
                         selectedIndex = idx
                         resumePositionMs = pos
                         resumeApplied = false
                         attachPlayerFragment(currentBundle, idx)
-                        qualityChipText.text = q
                         portraitQualityChip?.text = "Quality $q"
                         dialog.dismiss()
                     },
@@ -999,34 +1439,46 @@ class ScenePlayerActivity : AppCompatActivity() {
         }
     }
 
-    private fun showPlayerSettingsSheet() {
-        showCreamSheet("Player Settings") { container, dialog ->
+    private fun showPlaybackSettingsSheet() {
+        showSceneSheet("Playback Settings") { container, dialog ->
             container.addView(
-                makeSheetOptionRow("Resize: ${resizeLabel(currentResize)}", false) {
-                    cycleResizeMode()
-                    dialog.dismiss()
-                },
-            )
-            container.addView(
-                makeSheetOptionRow("Speed: ${formatSpeed(currentSpeed)}", false) {
+                makeSettingsDrillRow("Speed", formatSpeed(currentSpeed)) {
                     dialog.dismiss()
                     showSpeedSheet()
                 },
             )
             container.addView(
-                makeSheetOptionRow("Subtitles & Audio Tracks", false) {
+                makeSettingsDrillRow("Quality", currentQualityLabel()) {
                     dialog.dismiss()
-                    playerFragment?.sceneOpenSubtitlesAndTracks()
+                    showQualitySheet()
                 },
             )
             container.addView(
-                makeSheetOptionRow("Sources", false) {
+                makeSettingsDrillRow("Audio", "Hindi / Track") {
+                    dialog.dismiss()
+                    showAudioSheet()
+                },
+            )
+            container.addView(
+                makeSettingsDrillRow("Subtitles", currentSubtitleLabel) {
+                    dialog.dismiss()
+                    showSubtitlesSheet()
+                },
+            )
+            container.addView(
+                makeSettingsDrillRow("Sources", "${bundle?.links?.size ?: 1} streams") {
                     dialog.dismiss()
                     showSourcesSheet()
                 },
             )
             container.addView(
-                makeSheetOptionRow(if (isLocked) "Unlock Screen" else "Lock Screen", false) {
+                makeSettingsDrillRow("Resize", resizeLabel(currentResize)) {
+                    cycleResizeMode()
+                    dialog.dismiss()
+                },
+            )
+            container.addView(
+                makeSettingsDrillRow("Screen Lock", if (isLocked) "Locked" else "Off") {
                     dialog.dismiss()
                     setLocked(!isLocked)
                 },
@@ -1034,16 +1486,21 @@ class ScenePlayerActivity : AppCompatActivity() {
         }
     }
 
-    private fun showCreamSheet(
+    private fun showSceneSheet(
         title: String,
         populate: (LinearLayout, BottomSheetDialog) -> Unit,
     ) {
+        val isDark = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val sheetBg = if (isDark) COLOR_INK else COLOR_PAPER_RAISED
+        val textColor = if (isDark) COLOR_CREAM else COLOR_INK
+        val handleColor = if (isDark) COLOR_DARK_HAIRLINE else COLOR_HAIRLINE
+
         val dialog = BottomSheetDialog(this)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(20), dp(20), dp(28))
+            setPadding(dp(20), dp(10), dp(20), dp(26))
             background = GradientDrawable().apply {
-                setColor(COLOR_PAPER_RAISED)
+                setColor(sheetBg)
                 cornerRadii = floatArrayOf(
                     dp(24).toFloat(), dp(24).toFloat(),
                     dp(24).toFloat(), dp(24).toFloat(),
@@ -1051,19 +1508,50 @@ class ScenePlayerActivity : AppCompatActivity() {
                 )
             }
         }
+        root.addView(makeDragHandle(handleColor))
         root.addView(
             TextView(this).apply {
                 text = title
-                setTextColor(COLOR_INK)
+                setTextColor(textColor)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
                 typeface = Typeface.SERIF
                 setTypeface(typeface, Typeface.BOLD)
-                setPadding(0, 0, 0, dp(12))
+                setPadding(0, dp(6), 0, dp(14))
             },
         )
-        populate(root, dialog)
+        val scroll = NestedScrollView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            )
+        }
+        val listCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        populate(listCol, dialog)
+        scroll.addView(listCol)
+        root.addView(scroll)
+
+        dialog.setOnDismissListener {
+            if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+                WindowCompat.getInsetsController(window, window.decorView)
+                    .hide(WindowInsetsCompat.Type.systemBars())
+            }
+            if (controlsVisible) scheduleAutoHide()
+        }
         dialog.setContentView(root)
         dialog.show()
+    }
+
+    private fun makeDragHandle(color: Int): View {
+        return View(this).apply {
+            background = GradientDrawable().apply {
+                setColor(color)
+                cornerRadius = dp(999).toFloat()
+            }
+            layoutParams = LinearLayout.LayoutParams(dp(40), dp(4)).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                bottomMargin = dp(8)
+            }
+        }
     }
 
     private fun makeSheetOptionRow(
@@ -1071,16 +1559,19 @@ class ScenePlayerActivity : AppCompatActivity() {
         selected: Boolean,
         onClick: () -> Unit,
     ): View {
-        return TextView(this).apply {
-            text = label
-            setTextColor(if (selected) COLOR_RED else COLOR_INK)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-            setTypeface(typeface, if (selected) Typeface.BOLD else Typeface.NORMAL)
-            setPadding(dp(14), dp(14), dp(14), dp(14))
+        val isDark = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val rowBg = if (isDark) COLOR_INK_RAISED else COLOR_PAPER
+        val border = if (selected) COLOR_RED else (if (isDark) COLOR_DARK_HAIRLINE else COLOR_HAIRLINE)
+        val textColor = if (selected) COLOR_RED else (if (isDark) COLOR_CREAM else COLOR_INK)
+
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), dp(13), dp(14), dp(13))
             background = GradientDrawable().apply {
-                setColor(COLOR_PAPER)
-                cornerRadius = dp(12).toFloat()
-                setStroke(1, if (selected) COLOR_RED else COLOR_HAIRLINE)
+                setColor(rowBg)
+                cornerRadius = dp(14).toFloat()
+                setStroke(1, border)
             }
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -1088,6 +1579,71 @@ class ScenePlayerActivity : AppCompatActivity() {
             ).apply { bottomMargin = dp(8) }
             setOnClickListener { onClick() }
         }
+        row.addView(
+            TextView(this).apply {
+                text = label
+                setTextColor(textColor)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+                setTypeface(typeface, if (selected) Typeface.BOLD else Typeface.NORMAL)
+            },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
+        )
+        if (selected) {
+            row.addView(
+                TextView(this).apply {
+                    text = "✓"
+                    setTextColor(COLOR_RED)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+                    setTypeface(typeface, Typeface.BOLD)
+                },
+            )
+        }
+        return row
+    }
+
+    private fun makeSettingsDrillRow(
+        label: String,
+        value: String,
+        onClick: () -> Unit,
+    ): View {
+        val isDark = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val rowBg = if (isDark) COLOR_INK_RAISED else COLOR_PAPER
+        val border = if (isDark) COLOR_DARK_HAIRLINE else COLOR_HAIRLINE
+        val textColor = if (isDark) COLOR_CREAM else COLOR_INK
+
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+            background = GradientDrawable().apply {
+                setColor(rowBg)
+                cornerRadius = dp(14).toFloat()
+                setStroke(1, border)
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply { bottomMargin = dp(8) }
+            setOnClickListener { onClick() }
+        }
+        row.addView(
+            TextView(this).apply {
+                text = label
+                setTextColor(textColor)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+                setTypeface(typeface, Typeface.BOLD)
+            },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
+        )
+        row.addView(
+            TextView(this).apply {
+                text = "$value  ›"
+                setTextColor(COLOR_RED)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                setTypeface(typeface, Typeface.BOLD)
+            },
+        )
+        return row
     }
 
     private fun cycleResizeMode() {
@@ -1124,6 +1680,7 @@ class ScenePlayerActivity : AppCompatActivity() {
         val player = playerFragment?.player ?: return
         val pos = runCatching { player.getPosition() ?: 0L }.getOrDefault(0L)
         val dur = runCatching { player.getDuration() ?: 0L }.getOrDefault(0L)
+        val playing = runCatching { player.getIsPlaying() }.getOrDefault(false)
 
         if (!resumeApplied && resumePositionMs > 3000L && dur > resumePositionMs) {
             resumeApplied = true
@@ -1134,6 +1691,11 @@ class ScenePlayerActivity : AppCompatActivity() {
                 Toast.LENGTH_SHORT,
             ).show()
         }
+
+        // Show custom red spinner if playing but position hasn't advanced yet
+        val isBuffering = playing && (dur <= 0L || pos == lastPositionTickMs)
+        lastPositionTickMs = pos
+        bufferingSpinner.visibility = if (isBuffering) View.VISIBLE else View.GONE
 
         if (!isSeeking && dur > 0L) {
             val pct = ((pos.toDouble() / dur.toDouble()) * 1000.0).roundToInt().coerceIn(0, 1000)
@@ -1212,26 +1774,6 @@ class ScenePlayerActivity : AppCompatActivity() {
                     letterSpacing = 0.1f
                 },
             )
-            setOnClickListener { onClick() }
-        }
-    }
-
-    private fun makeLandscapeChip(label: String, onClick: () -> Unit): TextView {
-        return TextView(this).apply {
-            text = label
-            setTextColor(COLOR_CREAM)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-            setTypeface(typeface, Typeface.BOLD)
-            setPadding(dp(10), dp(4), dp(10), dp(4))
-            background = GradientDrawable().apply {
-                setColor(COLOR_FROST)
-                cornerRadius = dp(999).toFloat()
-                setStroke(1, 0x55FFFFFF)
-            }
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { marginEnd = dp(8) }
             setOnClickListener { onClick() }
         }
     }
