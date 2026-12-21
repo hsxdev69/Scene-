@@ -224,8 +224,9 @@ class _BrowseScreenState extends ConsumerState<BrowseScreen> {
                           IconButton(
                             onPressed: () {
                               Navigator.of(context).push(
-                                MaterialPageRoute<void>(
-                                  builder: (_) => const SearchScreen(),
+                                buildSearchExpandRoute(
+                                  context: context,
+                                  sections: _sections,
                                 ),
                               );
                             },
@@ -380,11 +381,14 @@ class _BrowseScreenState extends ConsumerState<BrowseScreen> {
                       (_, i) {
                         final item = displayItems[i];
                         final saved = myList.containsKey(item.id);
-                        return PosterCard(
-                          item: item,
-                          isSaved: saved,
-                          onTap: () => _openDetail(item),
-                          onToggleSave: () => _toggleSaved(item),
+                        return SceneSkeletonReveal(
+                          index: i,
+                          child: PosterCard(
+                            item: item,
+                            isSaved: saved,
+                            onTap: () => _openDetail(item),
+                            onToggleSave: () => _toggleSaved(item),
+                          ),
                         );
                       },
                       childCount: displayItems.length,

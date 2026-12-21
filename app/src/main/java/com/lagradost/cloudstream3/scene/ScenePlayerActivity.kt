@@ -291,6 +291,8 @@ class ScenePlayerActivity : AppCompatActivity() {
     private var dragMode = 0 // 0=none, 1=brightness, 2=volume
     private var dragStartY = 0f
     private var dragStartVal = 0f
+    private var lastDragY = 0f
+    private var lastDragTimeMs = 0L
 
     private val uiHandler = Handler(Looper.getMainLooper())
     private val autoHideRunnable = Runnable { setControlsVisible(false) }
@@ -1050,6 +1052,8 @@ class ScenePlayerActivity : AppCompatActivity() {
                 MotionEvent.ACTION_DOWN -> {
                     dragMode = 0
                     dragStartY = event.y
+                    lastDragY = event.y
+                    lastDragTimeMs = event.eventTime
                     val lp = window.attributes
                     dragStartVal = if (event.x < touchSurface.width / 2f) {
                         if (lp.screenBrightness < 0f) 0.5f else lp.screenBrightness
@@ -1061,6 +1065,12 @@ class ScenePlayerActivity : AppCompatActivity() {
                 MotionEvent.ACTION_MOVE -> {
                     if (!isHolding2x) {
                         val dy = dragStartY - event.y
+                        val dt = (event.eventTime - lastDragTimeMs).coerceAtLeast(1L)
+                        val vy = (lastDragY - event.y) / dt.toFloat() // px/ms
+                        val tiltDeg = (vy * -10f).coerceIn(-25f, 25f)
+                        lastDragY = event.y
+                        lastDragTimeMs = event.eventTime
+
                         if (dragMode == 0 && abs(dy) > dp(24)) {
                             dragMode = if (event.x < touchSurface.width / 2f) 1 else 2
                         }
@@ -1070,7 +1080,7 @@ class ScenePlayerActivity : AppCompatActivity() {
                             val lp = window.attributes
                             lp.screenBrightness = next
                             window.attributes = lp
-                            showGesturePill("Brightness ${(next * 100).roundToInt()}%")
+                            showGesturePill("Brightness ${(next * 100).roundToInt()}%", tiltDeg)
                         } else if (dragMode == 2) {
                             val h = touchSurface.height.coerceAtLeast(1)
                             val next = (dragStartVal + dy / h).coerceIn(0f, 1f)
@@ -1080,13 +1090,18 @@ class ScenePlayerActivity : AppCompatActivity() {
                                 (next * maxVol).roundToInt().coerceIn(0, maxVol),
                                 0,
                             )
-                            showGesturePill("Volume ${(next * 100).roundToInt()}%")
+                            showGesturePill("Volume ${(next * 100).roundToInt()}%", tiltDeg)
                         }
                     }
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     endHold2xIfNeeded()
                     dragMode = 0
+                    gesturePill.animate()
+                        .rotation(0f)
+                        .setInterpolator(android.view.animation.OvershootInterpolator(1.6f))
+                        .setDuration(220L)
+                        .start()
                 }
             }
             detector.onTouchEvent(event)
@@ -1121,15 +1136,17 @@ class ScenePlayerActivity : AppCompatActivity() {
             .start()
     }
 
-    private fun showGesturePill(label: String) {
+    private fun showGesturePill(label: String, tiltDeg: Float = 0f) {
         gesturePill.animate().cancel()
         gesturePill.text = label
         gesturePill.visibility = View.VISIBLE
         gesturePill.alpha = 1f
+        gesturePill.rotation = tiltDeg
         gesturePill.animate()
+            .rotation(0f)
             .alpha(0f)
             .setStartDelay(550L)
-            .setDuration(200L)
+            .setDuration(220L)
             .withEndAction { gesturePill.visibility = View.GONE }
             .start()
     }
@@ -1418,6 +1435,20 @@ class ScenePlayerActivity : AppCompatActivity() {
                 }
             },
         )
+        dialog.setOnShowListener {
+            root.scaleX = 0.84f
+            root.scaleY = 0.84f
+            root.alpha = 0f
+            root.pivotX = root.width / 2f
+            root.pivotY = root.height.toFloat()
+            root.animate()
+                .scaleX(1f)
+                .scaleY(1f)
+                .alpha(1f)
+                .setDuration(220L)
+                .setInterpolator(android.view.animation.DecelerateInterpolator(2f))
+                .start()
+        }
         dialog.setOnDismissListener {
             if (wasPlaying) playerFragment?.player?.handleEvent(CSPlayerEvent.Play, PlayerEventSource.UI)
         }
@@ -1850,6 +1881,20 @@ class ScenePlayerActivity : AppCompatActivity() {
         scroll.addView(listCol)
         root.addView(scroll)
 
+        dialog.setOnShowListener {
+            root.scaleX = 0.84f
+            root.scaleY = 0.84f
+            root.alpha = 0f
+            root.pivotX = root.width / 2f
+            root.pivotY = root.height.toFloat()
+            root.animate()
+                .scaleX(1f)
+                .scaleY(1f)
+                .alpha(1f)
+                .setDuration(220L)
+                .setInterpolator(android.view.animation.DecelerateInterpolator(2f))
+                .start()
+        }
         dialog.setOnDismissListener {
             if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
                 WindowCompat.getInsetsController(window, window.decorView)

@@ -2,6 +2,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import '../../app/theme/scene_tokens.dart';
 import '../../data/bridge/scene_bridge.g.dart';
+import 'scene_components.dart';
 
 /// Displays a poster/backdrop image with provider headers, falling back to a
 /// paperRaised tile with serif initial letter (PRD Section 6).
@@ -175,21 +176,19 @@ class PosterCard extends StatelessWidget {
                   Positioned(
                     top: 6,
                     right: 6,
-                    child: GestureDetector(
-                      onTap: onToggleSave,
-                      child: Container(
-                        width: 28,
-                        height: 28,
-                        decoration: BoxDecoration(
-                          color: p.paperRaised.withValues(alpha: 0.92),
-                          shape: BoxShape.circle,
-                          border: Border.all(color: p.hairline),
-                        ),
-                        child: Icon(
-                          isSaved ? Icons.check_rounded : Icons.add_rounded,
-                          size: 16,
-                          color: isSaved ? p.cinemaRed : p.ink,
-                        ),
+                    child: Container(
+                      width: 28,
+                      height: 28,
+                      decoration: BoxDecoration(
+                        color: p.paperRaised.withValues(alpha: 0.92),
+                        shape: BoxShape.circle,
+                        border: Border.all(color: p.hairline),
+                      ),
+                      alignment: Alignment.center,
+                      child: LiquidHeartButton(
+                        isFavorite: isSaved,
+                        onToggle: onToggleSave!,
+                        size: 16,
                       ),
                     ),
                   ),

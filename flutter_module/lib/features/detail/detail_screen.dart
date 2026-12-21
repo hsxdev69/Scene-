@@ -70,6 +70,8 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
   }
 
   bool _resolvingPlay = false;
+  final GlobalKey _sourcesBtnKey = GlobalKey();
+  final GlobalKey _logBtnKey = GlobalKey();
 
   void _recordPlaybackResult(MediaItem item, PlaybackResult result) {
     if (result.durationMs > 0) {
@@ -159,15 +161,9 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
         .where((e) => e.item.id == item.id && (episodeId == null || e.episodeId == episodeId))
         .firstOrNull;
 
-    await showModalBottomSheet<void>(
+    await showOriginSheet<void>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: context.scene.paperRaised,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(SceneDimens.radiusSheetTop),
-        ),
-      ),
+      originKey: _sourcesBtnKey,
       builder: (_) => _SourcePickerSheet(
         mediaId: widget.item.id,
         episodeId: episodeId,
@@ -397,8 +393,11 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
                   Row(
                     children: [
                       Expanded(
-                        child: PrimaryButton(
-                          label: _resolvingPlay ? 'Loading…' : 'Play',
+                        child: MorphingProgressButton(
+                          state: _resolvingPlay
+                              ? MorphButtonState.loading
+                              : MorphButtonState.idle,
+                          idleLabel: 'Play',
                           icon: Icons.play_arrow_rounded,
                           onPressed: (_loading || _resolvingPlay)
                               ? null
@@ -416,6 +415,7 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
                       ),
                       const SizedBox(width: 8),
                       _LabeledCircleBtn(
+                        key: _sourcesBtnKey,
                         icon: Icons.layers_outlined,
                         label: 'Sources',
                         onTap: _loading
@@ -431,35 +431,56 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
                               },
                       ),
                       const SizedBox(width: 10),
-                      _LabeledCircleBtn(
-                        icon: inList ? Icons.check_rounded : Icons.add_rounded,
-                        label: 'My List',
-                        active: inList,
-                        onTap: () {
-                          ref.read(myListProvider.notifier).update((map) {
-                            final next = Map<String, MediaItem>.from(map);
-                            if (inList) {
-                              next.remove(item.id);
-                            } else {
-                              next[item.id] = item;
-                            }
-                            return next;
-                          });
-                        },
+                      Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 44,
+                            height: 44,
+                            decoration: BoxDecoration(
+                              color: inList
+                                  ? p.cinemaRed.withValues(alpha: 0.12)
+                                  : p.paperRaised,
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: inList ? p.cinemaRed : p.hairline,
+                              ),
+                            ),
+                            alignment: Alignment.center,
+                            child: LiquidHeartButton(
+                              isFavorite: inList,
+                              size: 20,
+                              onToggle: () {
+                                ref.read(myListProvider.notifier).update((map) {
+                                  final next = Map<String, MediaItem>.from(map);
+                                  if (inList) {
+                                    next.remove(item.id);
+                                  } else {
+                                    next[item.id] = item;
+                                  }
+                                  return next;
+                                });
+                              },
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'My List',
+                            style: Theme.of(context)
+                                .textTheme
+                                .bodySmall
+                                ?.copyWith(fontSize: 11),
+                          ),
+                        ],
                       ),
                       const SizedBox(width: 10),
                       _LabeledCircleBtn(
+                        key: _logBtnKey,
                         icon: Icons.star_border_rounded,
                         label: 'Log',
-                        onTap: () => showModalBottomSheet<void>(
+                        onTap: () => showOriginSheet<void>(
                           context: context,
-                          isScrollControlled: true,
-                          backgroundColor: p.paperRaised,
-                          shape: const RoundedRectangleBorder(
-                            borderRadius: BorderRadius.vertical(
-                              top: Radius.circular(SceneDimens.radiusSheetTop),
-                            ),
-                          ),
+                          originKey: _logBtnKey,
                           builder: (_) => LogSheet(initialItem: item),
                         ),
                       ),
@@ -1070,33 +1091,23 @@ class _SourcePickerSheetState extends State<_SourcePickerSheet> {
                   const SizedBox(height: 14),
                   SceneOutlineButton(label: 'Retry', onPressed: _fetch),
                 ] else ...[
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        if (hindiCount > 0) ...[
-                          SceneChip(
-                            label: 'Hindi · $hindiCount',
-                            selected: _langFilter == 'Hindi',
-                            onTap: () => setState(() => _langFilter = 'Hindi'),
-                          ),
-                          const SizedBox(width: 8),
-                        ],
-                        if (engCount > 0) ...[
-                          SceneChip(
-                            label: 'English · $engCount',
-                            selected: _langFilter == 'English',
-                            onTap: () => setState(() => _langFilter = 'English'),
-                          ),
-                          const SizedBox(width: 8),
-                        ],
-                        SceneChip(
-                          label: 'All · ${all.length}',
-                          selected: _langFilter == 'All',
-                          onTap: () => setState(() => _langFilter = 'All'),
-                        ),
-                      ],
-                    ),
+                  Builder(
+                    builder: (_) {
+                      final opts = <(String key, String label)>[
+                        if (hindiCount > 0) ('Hindi', 'Hindi · $hindiCount'),
+                        if (engCount > 0) ('English', 'English · $engCount'),
+                        ('All', 'All · ${all.length}'),
+                      ];
+                      final selIdx = opts
+                          .indexWhere((e) => e.$1 == _langFilter)
+                          .clamp(0, opts.length - 1);
+                      return SceneSegmentedPillBar(
+                        labels: opts.map((e) => e.$2).toList(),
+                        selectedIndex: selIdx,
+                        onSelected: (i) =>
+                            setState(() => _langFilter = opts[i].$1),
+                      );
+                    },
                   ),
                   const SizedBox(height: 14),
                   ...displayed.map((s) {

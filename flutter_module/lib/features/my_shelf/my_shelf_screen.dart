@@ -134,17 +134,10 @@ class _MyShelfScreenState extends ConsumerState<MyShelfScreen> {
                       ),
                     ),
                     const SizedBox(height: 18),
-                    Row(
-                      children: List<Widget>.generate(_tabs.length, (i) {
-                        return Padding(
-                          padding: EdgeInsets.only(right: i < 2 ? 8 : 0),
-                          child: SceneChip(
-                            label: _tabs[i],
-                            selected: _tabIndex == i,
-                            onTap: () => setState(() => _tabIndex = i),
-                          ),
-                        );
-                      }),
+                    SceneSegmentedPillBar(
+                      labels: _tabs,
+                      selectedIndex: _tabIndex,
+                      onSelected: (i) => setState(() => _tabIndex = i),
                     ),
                     const SizedBox(height: 18),
                   ],

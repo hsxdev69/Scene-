@@ -10,6 +10,35 @@ import '../../shared/widgets/scene_components.dart';
 import '../../shared/widgets/scene_poster.dart';
 import '../detail/detail_screen.dart';
 
+/// #3 SEARCH EXPAND — Unrolls search icon horizontally into full search field (~380ms easeOutCubic).
+Route<void> buildSearchExpandRoute({
+  required BuildContext context,
+  List<HomeSection> sections = const <HomeSection>[],
+}) {
+  final disableAnim = MediaQuery.disableAnimationsOf(context);
+  return PageRouteBuilder<void>(
+    transitionDuration:
+        disableAnim ? Duration.zero : const Duration(milliseconds: 380),
+    reverseTransitionDuration:
+        disableAnim ? Duration.zero : const Duration(milliseconds: 300),
+    pageBuilder: (_, __, ___) => SearchScreen(sections: sections),
+    transitionsBuilder: (ctx, anim, _, child) {
+      if (disableAnim) return child;
+      final curved = CurvedAnimation(parent: anim, curve: Curves.easeOutCubic);
+      return FadeTransition(
+        opacity: curved,
+        child: ClipRect(
+          child: Align(
+            alignment: Alignment.topRight,
+            widthFactor: (0.18 + 0.82 * curved.value).clamp(0.18, 1.0),
+            child: child,
+          ),
+        ),
+      );
+    },
+  );
+}
+
 class SearchScreen extends ConsumerStatefulWidget {
   const SearchScreen({
     super.key,
@@ -292,17 +321,12 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                                           .textTheme
                                           .titleLarge,
                                     ),
-                                    TextButton(
-                                      onPressed: () => ref
+                                    HoldToConfirmButton(
+                                      label: 'Hold to clear',
+                                      showHint: true,
+                                      onConfirmed: () => ref
                                           .read(searchHistoryProvider.notifier)
                                           .state = const <String>[],
-                                      child: Text(
-                                        'Clear all',
-                                        style: TextStyle(
-                                          color: scene.cinemaRed,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
                                     ),
                                   ],
                                 ),

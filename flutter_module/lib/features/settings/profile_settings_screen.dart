@@ -408,9 +408,8 @@ class ProfileSettingsScreen extends ConsumerWidget {
                     iconBg: scene.paper,
                     iconColor: scene.ink,
                     title: 'Notifications',
-                    trailing: Switch.adaptive(
+                    trailing: SceneSquashSwitch(
                       value: notifications,
-                      activeTrackColor: scene.cinemaRed,
                       onChanged: (v) => ref
                           .read(notificationsEnabledProvider.notifier)
                           .state = v,

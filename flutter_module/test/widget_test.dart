@@ -6,6 +6,7 @@ import 'package:scene_flutter_module/data/bridge/scene_bridge.g.dart';
 import 'package:scene_flutter_module/data/bridge/scene_bridge_client.dart';
 import 'package:scene_flutter_module/features/login/login_screen.dart';
 import 'package:scene_flutter_module/main.dart';
+import 'package:scene_flutter_module/shared/widgets/scene_components.dart';
 
 class _FakeBridgeClient implements SceneBridgeClient {
   _FakeBridgeClient({this.offline = false});
@@ -266,5 +267,62 @@ void main() {
     expect(find.text('SCENE'), findsOneWidget);
     expect(find.text('Welcome back'), findsOneWidget);
     expect(find.text('Log in'), findsOneWidget);
+  });
+
+  testWidgets('Micro-transitions: segmented pill, liquid heart, hold to confirm, squash switch',
+      (tester) async {
+    var selected = 0;
+    var fav = false;
+    var confirmed = false;
+    var toggled = false;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: StatefulBuilder(
+            builder: (context, setState) => Column(
+              children: [
+                SceneSegmentedPillBar(
+                  labels: const ['Hindi · 1', 'English · 1', 'All · 2'],
+                  selectedIndex: selected,
+                  onSelected: (i) => setState(() => selected = i),
+                ),
+                LiquidHeartButton(
+                  isFavorite: fav,
+                  onToggle: () => setState(() => fav = !fav),
+                ),
+                HoldToConfirmButton(
+                  label: 'Hold to delete',
+                  onConfirmed: () => confirmed = true,
+                ),
+                SceneSquashSwitch(
+                  value: toggled,
+                  onChanged: (v) => setState(() => toggled = v),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('English · 1'));
+    await tester.pumpAndSettle();
+    expect(selected, 1);
+
+    await tester.tap(find.byType(LiquidHeartButton));
+    await tester.pumpAndSettle();
+    expect(fav, true);
+
+    await tester.tap(find.byType(SceneSquashSwitch));
+    await tester.pumpAndSettle();
+    expect(toggled, true);
+
+    final holdFinder = find.text('Hold to delete');
+    final gesture = await tester.startGesture(tester.getCenter(holdFinder));
+    await tester.pump(const Duration(milliseconds: 950));
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(confirmed, true);
   });
 }

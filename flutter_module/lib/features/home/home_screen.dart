@@ -94,9 +94,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                             padding: EdgeInsets.zero,
                             icon: Icon(Icons.search_rounded, color: p.ink),
                             onPressed: () => Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                builder: (_) =>
-                                    SearchScreen(sections: widget.sections),
+                              buildSearchExpandRoute(
+                                context: context,
+                                sections: widget.sections,
                               ),
                             ),
                           ),
@@ -342,26 +342,29 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                               const SizedBox(width: 12),
                           itemBuilder: (_, itemIdx) {
                             final item = section.items[itemIdx];
-                            return SizedBox(
-                              width: 118,
-                              child: PosterCard(
-                                item: item,
-                                isSaved: myList.containsKey(item.id),
-                                onToggleSave: () {
-                                  ref
-                                      .read(myListProvider.notifier)
-                                      .update((map) {
-                                    final next =
-                                        Map<String, MediaItem>.from(map);
-                                    if (next.containsKey(item.id)) {
-                                      next.remove(item.id);
-                                    } else {
-                                      next[item.id] = item;
-                                    }
-                                    return next;
-                                  });
-                                },
-                                onTap: () => _openDetail(item),
+                            return SceneSkeletonReveal(
+                              index: itemIdx,
+                              child: SizedBox(
+                                width: 118,
+                                child: PosterCard(
+                                  item: item,
+                                  isSaved: myList.containsKey(item.id),
+                                  onToggleSave: () {
+                                    ref
+                                        .read(myListProvider.notifier)
+                                        .update((map) {
+                                      final next =
+                                          Map<String, MediaItem>.from(map);
+                                      if (next.containsKey(item.id)) {
+                                        next.remove(item.id);
+                                      } else {
+                                        next[item.id] = item;
+                                      }
+                                      return next;
+                                    });
+                                  },
+                                  onTap: () => _openDetail(item),
+                                ),
                               ),
                             );
                           },
