@@ -178,10 +178,10 @@ class SceneBlobLoadingView(context: Context, private val blobSizeDp: Float = 25f
 
         blobPath.reset()
         blobPath.moveTo(cx, cy - corner(0.0))
-        blobPath.quadraticBezierTo(cx + corner(0.25), cy - corner(0.25), cx + corner(0.5), cy)
-        blobPath.quadraticBezierTo(cx + corner(0.75), cy + corner(0.75), cx, cy + corner(0.5))
-        blobPath.quadraticBezierTo(cx - corner(0.25), cy + corner(0.25), cx - corner(0.5), cy)
-        blobPath.quadraticBezierTo(cx - corner(0.75), cy - corner(0.75), cx, cy - corner(0.0))
+        blobPath.quadTo(cx + corner(0.25), cy - corner(0.25), cx + corner(0.5), cy)
+        blobPath.quadTo(cx + corner(0.75), cy + corner(0.75), cx, cy + corner(0.5))
+        blobPath.quadTo(cx - corner(0.25), cy + corner(0.25), cx - corner(0.5), cy)
+        blobPath.quadTo(cx - corner(0.75), cy - corner(0.75), cx, cy - corner(0.0))
         blobPath.close()
 
         canvas.save()
