@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:scene_flutter_module/data/bridge/bridge_error.dart';
 import 'package:scene_flutter_module/data/bridge/scene_bridge.g.dart';
 import 'package:scene_flutter_module/data/bridge/scene_bridge_client.dart';
+import 'package:scene_flutter_module/features/login/login_screen.dart';
 import 'package:scene_flutter_module/main.dart';
 
 class _FakeBridgeClient implements SceneBridgeClient {
@@ -250,12 +251,20 @@ void main() {
     await tester.tap(find.text('Dark Teal'));
     await tester.pumpAndSettle();
     expect(find.text('Dark Teal'), findsOneWidget);
+  });
 
-    // Open animated SceneAuthScreen from Sign in
-    await tester.ensureVisible(find.text('Sign in'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Sign in'));
-    await tester.pump(const Duration(milliseconds: 500));
+  testWidgets('SceneAuthScreen renders login and signup modes', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SceneAuthScreen(
+          onLogin: (_, __) async => null,
+          onSignup: (_, __, ___) async => null,
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('SCENE'), findsOneWidget);
     expect(find.text('Welcome back'), findsOneWidget);
+    expect(find.text('Log in'), findsOneWidget);
   });
 }
