@@ -1,5 +1,6 @@
-# Safe R8 shrinking: strip unused UI/resources without obfuscating plugin APIs
+# Safe R8 shrinking: strip unused UI/resources without obfuscating or breaking JSONMessageCodec
 -dontobfuscate
+-dontoptimize
 
 -keep class com.lagradost.cloudstream3.** { *; }
 -keep interface com.lagradost.cloudstream3.** { *; }
