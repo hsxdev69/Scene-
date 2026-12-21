@@ -108,14 +108,14 @@ class _SceneShellState extends ConsumerState<SceneShell>
     if (_loadingHome && _sections.isEmpty) {
       child = SafeArea(
         key: const ValueKey('home-skeleton'),
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(20),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: const <Widget>[
               SceneWordmark(),
               SizedBox(height: 24),
-              SkeletonBox(width: double.infinity, height: 280),
+              SkeletonBox(width: double.infinity, height: 260),
               SizedBox(height: 20),
               SkeletonBox(width: 180, height: 24),
               SizedBox(height: 12),
