@@ -813,6 +813,7 @@ class _TopIconCircle extends StatelessWidget {
 
 class _LabeledCircleBtn extends StatelessWidget {
   const _LabeledCircleBtn({
+    super.key,
     required this.icon,
     required this.label,
     required this.onTap,
