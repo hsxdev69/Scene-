@@ -250,5 +250,12 @@ void main() {
     await tester.tap(find.text('Dark Teal'));
     await tester.pumpAndSettle();
     expect(find.text('Dark Teal'), findsOneWidget);
+
+    // Open animated SceneAuthScreen from Sign in
+    await tester.ensureVisible(find.text('Sign in'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sign in'));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('Welcome back'), findsOneWidget);
   });
 }
