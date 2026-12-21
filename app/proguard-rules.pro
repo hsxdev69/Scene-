@@ -16,8 +16,17 @@
 -keep class org.mozilla.javascript.** { *; }
 -keep class app.cash.zipline.** { *; }
 -keep class io.flutter.** { *; }
+-keep class org.json.** { *; }
+-keep class androidx.media3.** { *; }
+-keep class com.lagradost.cloudstream3.scene.** { *; }
 -keep class com.lagradost.cloudstream3.scene.bridge.** { *; }
 -keep class kotlin.Metadata { *; }
+
+-keepclassmembers class * {
+    @com.fasterxml.jackson.annotation.* <fields>;
+    @com.google.gson.annotations.* <fields>;
+    @kotlinx.serialization.SerialName <fields>;
+}
 
 -keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod,SourceFile,LineNumberTable
 -dontwarn kotlin.**
