@@ -56,7 +56,7 @@ import com.lagradost.cloudstream3.ui.player.SubtitleData
 import com.lagradost.cloudstream3.ui.player.SubtitleOrigin
 import com.lagradost.cloudstream3.utils.ExtractorLink
 import com.lagradost.cloudstream3.utils.ExtractorLinkType
-import com.lagradost.cloudstream3.utils.ImageModuleCoil.loadImage
+import coil3.load
 import com.lagradost.cloudstream3.utils.Qualities
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -1011,7 +1011,7 @@ class ScenePlayerActivity : AppCompatActivity() {
             val img = ImageView(this).apply {
                 scaleType = ImageView.ScaleType.CENTER_CROP
             }
-            img.loadImage(posterUrl, rec.posterHeaders)
+            img.load(posterUrl)
             posterBox.addView(
                 img,
                 FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
