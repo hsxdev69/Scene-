@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../data/bridge/bridge_error.dart';
 import '../../data/bridge/scene_bridge.g.dart';
 import '../../data/catalogue/catalogue_repository.dart';
 import '../../features/browse/browse_screen.dart';
@@ -75,6 +76,12 @@ class _SceneShellState extends ConsumerState<SceneShell>
         _sections = fresh;
         _loadingHome = false;
       });
+    } on BridgeError catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loadingHome = false;
+        _homeError = e.message.isNotEmpty ? e.message : e.humanMessage;
+      });
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -140,7 +147,7 @@ class _SceneShellState extends ConsumerState<SceneShell>
                 child: SceneEmptyState(
                   icon: Icons.wifi_off_rounded,
                   title: 'Could not reach the shelf',
-                  subtitle: 'Check your connection and try loading again.',
+                  subtitle: _homeError ?? 'Check your connection and try loading again.',
                   actionLabel: 'Retry',
                   onAction: () => _loadHome(forceRefresh: true),
                 ),

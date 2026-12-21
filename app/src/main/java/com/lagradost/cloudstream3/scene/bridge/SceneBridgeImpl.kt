@@ -79,9 +79,17 @@ class SceneBridgeImpl(
             providers = APIHolder.allProviders.toList()
         }
         if (providers.isEmpty()) {
+            val onlinePlugins = runCatching { PluginManager.getPluginsOnline().map { it.internalName } }
+                .getOrDefault(emptyList())
+            val detail = com.lagradost.cloudstream3.scene.SceneStartupState.lastStartupError
+                ?: if (onlinePlugins.isEmpty()) {
+                    "No extension installed (0 plugins in PluginManager)"
+                } else {
+                    "Extensions installed ($onlinePlugins) but 0 providers registered"
+                }
             throw BridgeException(
                 code = "noExtensions",
-                message = "Unable to load catalogue right now. Check your internet connection and tap Retry.",
+                message = detail,
             )
         }
         providers.map { api ->
@@ -103,12 +111,17 @@ class SceneBridgeImpl(
                 throw BridgeException("notFound", "No home feed available.")
             }
             val pageNum = page.toInt().coerceAtLeast(1)
+            var firstError: Throwable? = null
             val responses = if (api.sequentialMainPage) {
                 api.mainPage.map { pageData ->
                     val req = MainPageRequest(pageData.name, pageData.data, pageData.horizontalImages)
-                    runCatching {
+                    try {
                         withTimeout(HOME_TIMEOUT_MS) { api.getMainPage(pageNum, req) }
-                    }.getOrNull()
+                    } catch (err: Throwable) {
+                        android.util.Log.e("SceneBridge", "getMainPage failed for ${api.name} (${pageData.name})", err)
+                        if (firstError == null) firstError = err
+                        null
+                    }
                 }
             } else {
                 coroutineScope {
@@ -119,9 +132,13 @@ class SceneBridgeImpl(
                                 pageData.data,
                                 pageData.horizontalImages,
                             )
-                            runCatching {
+                            try {
                                 withTimeout(HOME_TIMEOUT_MS) { api.getMainPage(pageNum, req) }
-                            }.getOrNull()
+                            } catch (err: Throwable) {
+                                android.util.Log.e("SceneBridge", "getMainPage failed for ${api.name} (${pageData.name})", err)
+                                if (firstError == null) firstError = err
+                                null
+                            }
                         }
                     }.awaitAll()
                 }
@@ -136,7 +153,9 @@ class SceneBridgeImpl(
                 }
             }
             if (collectedSections.isEmpty()) {
-                throw BridgeException("providerDown", "Could not load catalogue. Tap Retry.")
+                val reason = firstError?.let { "${it::class.java.simpleName}: ${it.message}" }
+                    ?: "Empty response from ${api.mainPage.size} feeds"
+                throw BridgeException("providerDown", "getMainPage failed ($reason)")
             }
 
             HomePageResult(

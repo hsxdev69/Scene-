@@ -36,6 +36,9 @@ object SceneStartupState {
 
     @Volatile
     var retryPreinstall: (suspend () -> Unit)? = null
+
+    @Volatile
+    var lastStartupError: String? = null
 }
 
 /**
@@ -150,30 +153,50 @@ class SceneFlutterActivity : FlutterFragmentActivity() {
         }
 
         // Try fetching and installing AniVortex (with 1 retry on transient network error)
+        SceneStartupState.lastStartupError = null
         repeat(2) { attempt ->
-            val repoPlugins = runCatching {
+            val repoPlugins = try {
                 RepositoryManager.getRepoPlugins(phisherRepo).orEmpty()
-            }.getOrDefault(emptyList())
+            } catch (err: Throwable) {
+                Log.e(TAG, "getRepoPlugins failed on attempt ${attempt + 1}", err)
+                SceneStartupState.lastStartupError =
+                    "Repository unreachable: ${err::class.java.simpleName}: ${err.message}"
+                emptyList()
+            }
 
+            Log.i(TAG, "Repo plugins fetched: ${repoPlugins.size}")
             val target = repoPlugins.firstOrNull {
                 it.plugin.internalName.equals(DEFAULT_PLUGIN_INTERNAL_NAME, ignoreCase = true)
             }?.plugin
 
             if (target != null) {
-                val installed = PluginManager.downloadPlugin(
-                    activity = this,
-                    pluginUrl = target.url,
-                    pluginHash = target.fileHash,
-                    internalName = target.internalName,
-                    repositoryUrl = PHISHER_REPO_URL,
-                    loadPlugin = true,
-                )
+                val installed = try {
+                    PluginManager.downloadPlugin(
+                        activity = this,
+                        pluginUrl = target.url,
+                        pluginHash = target.fileHash,
+                        internalName = target.internalName,
+                        repositoryUrl = PHISHER_REPO_URL,
+                        loadPlugin = true,
+                    )
+                } catch (err: Throwable) {
+                    Log.e(TAG, "downloadPlugin failed for ${target.internalName}", err)
+                    SceneStartupState.lastStartupError =
+                        "Extension install failed: ${err::class.java.simpleName}: ${err.message}"
+                    false
+                }
                 if (installed) {
                     prefs.edit().putBoolean(KEY_PREINSTALLED_V1, true).apply()
+                    SceneStartupState.lastStartupError = null
+                    Log.i(TAG, "Installed plugins: ${PluginManager.getPluginsOnline().map { it.internalName }}")
                     return
+                } else if (SceneStartupState.lastStartupError == null) {
+                    SceneStartupState.lastStartupError = "No extension installed (downloadPlugin returned false)"
                 }
+            } else if (repoPlugins.isNotEmpty() && SceneStartupState.lastStartupError == null) {
+                SceneStartupState.lastStartupError = "Extension not found in repository (${repoPlugins.size} plugins)"
             }
-            Log.w(TAG, "AniVortex auto-install attempt ${attempt + 1} did not succeed")
+            Log.w(TAG, "AniVortex auto-install attempt ${attempt + 1} did not succeed: ${SceneStartupState.lastStartupError}")
         }
     }
 
