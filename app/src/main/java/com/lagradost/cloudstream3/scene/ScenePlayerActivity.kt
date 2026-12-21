@@ -1,5 +1,6 @@
 package com.lagradost.cloudstream3.scene
 
+import android.animation.ValueAnimator
 import android.app.Activity
 import android.app.PictureInPictureParams
 import android.content.Context
@@ -7,9 +8,15 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.res.ColorStateList
 import android.content.res.Configuration
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RadialGradient
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -17,11 +24,13 @@ import android.os.Looper
 import android.text.TextUtils
 import android.util.Rational
 import android.util.TypedValue
+import android.view.GestureDetector
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.view.animation.LinearInterpolator
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.ImageButton
@@ -37,6 +46,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.widget.NestedScrollView
+import coil3.load
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.lagradost.cloudstream3.APIHolder
 import com.lagradost.cloudstream3.AnimeLoadResponse
@@ -52,11 +62,11 @@ import com.lagradost.cloudstream3.ui.player.GeneratorPlayer
 import com.lagradost.cloudstream3.ui.player.NoVideoGenerator
 import com.lagradost.cloudstream3.ui.player.PlayerEventSource
 import com.lagradost.cloudstream3.ui.player.PlayerResize
+import com.lagradost.cloudstream3.ui.player.PlayerSubtitleHelper
 import com.lagradost.cloudstream3.ui.player.SubtitleData
 import com.lagradost.cloudstream3.ui.player.SubtitleOrigin
 import com.lagradost.cloudstream3.utils.ExtractorLink
 import com.lagradost.cloudstream3.utils.ExtractorLinkType
-import coil3.load
 import com.lagradost.cloudstream3.utils.Qualities
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -64,7 +74,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 data class CachedSourceBundle(
     val mediaId: String,
@@ -102,10 +114,90 @@ class SceneLinkListGenerator(
 }
 
 /**
- * SCENE Cream/Red Portrait-First Player hosting CloudStream's Media3 [GeneratorPlayer].
- * Keeps the Media3/ExoPlayer engine untouched while providing SCENE's Portrait & Landscape HUD,
- * orientation-aware Cream/Dark bottom sheets (no stock CloudStream dialogs), More Like This
- * 2:3 poster cards, Lock (1s hold), Resize, and PiP.
+ * 25dp Morphing white blob loader with breathing radial glow on black background,
+ * ported 1:1 from SceneBlobLoading.
+ */
+class SceneBlobLoadingView(context: Context, private val blobSizeDp: Float = 25f) : View(context) {
+    private var morphT = 0f
+    private var spinT = 0f
+    private val blobPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+    private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val blobPath = Path()
+
+    private val morphAnim = ValueAnimator.ofFloat(0f, 1f).apply {
+        duration = 2200L
+        repeatMode = ValueAnimator.REVERSE
+        repeatCount = ValueAnimator.INFINITE
+        addUpdateListener {
+            morphT = it.animatedValue as Float
+            invalidate()
+        }
+    }
+
+    private val spinAnim = ValueAnimator.ofFloat(0f, 1f).apply {
+        duration = 5000L
+        interpolator = LinearInterpolator()
+        repeatCount = ValueAnimator.INFINITE
+        addUpdateListener {
+            spinT = it.animatedValue as Float
+            invalidate()
+        }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (!morphAnim.isStarted) morphAnim.start()
+        if (!spinAnim.isStarted) spinAnim.start()
+    }
+
+    override fun onDetachedFromWindow() {
+        morphAnim.cancel()
+        spinAnim.cancel()
+        super.onDetachedFromWindow()
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val density = resources.displayMetrics.density
+        val sizePx = blobSizeDp * density
+        val glowRadius = (sizePx * 1.95f) * (0.85f + 0.3f * morphT) / 2f
+        val cx = width / 2f
+        val cy = height / 2f
+
+        glowPaint.shader = RadialGradient(
+            cx, cy, glowRadius.coerceAtLeast(1f),
+            intArrayOf(0x33FFFFFF, Color.TRANSPARENT),
+            null,
+            Shader.TileMode.CLAMP,
+        )
+        canvas.drawCircle(cx, cy, glowRadius, glowPaint)
+
+        val r = sizePx / 2f
+        fun corner(phase: Double): Float =
+            (r * (0.72 + 0.28 * sin((morphT + phase) * 2.0 * Math.PI))).toFloat()
+
+        blobPath.reset()
+        blobPath.moveTo(cx, cy - corner(0.0))
+        blobPath.quadraticBezierTo(cx + corner(0.25), cy - corner(0.25), cx + corner(0.5), cy)
+        blobPath.quadraticBezierTo(cx + corner(0.75), cy + corner(0.75), cx, cy + corner(0.5))
+        blobPath.quadraticBezierTo(cx - corner(0.25), cy + corner(0.25), cx - corner(0.5), cy)
+        blobPath.quadraticBezierTo(cx - corner(0.75), cy - corner(0.75), cx, cy - corner(0.0))
+        blobPath.close()
+
+        canvas.save()
+        canvas.rotate(spinT * 360f, cx, cy)
+        canvas.drawPath(blobPath, blobPaint)
+        canvas.restore()
+    }
+}
+
+/**
+ * SCENE Portrait-First Player hosting CloudStream's Media3 [GeneratorPlayer].
+ * - 25dp SceneBlobLoadingView on black while loading/buffering (fades out on playback)
+ * - Clean white line icons (no circles, no cream play circle, no REWIND/FORWARD labels)
+ * - Tap toggles fade-in/out controls; 3s auto-hide (never when paused)
+ * - Double-tap left/right = -10s/+10s with fade badge; center = Play/Pause
+ * - Long-press hold = 2x speed with "» 2x" badge; release restores prior speed
  */
 class ScenePlayerActivity : AppCompatActivity() {
 
@@ -131,7 +223,7 @@ class ScenePlayerActivity : AppCompatActivity() {
         private const val COLOR_DARK_HAIRLINE = 0xFF3A3127.toInt()
         private const val COLOR_RED = 0xFFC1272D.toInt()
         private const val COLOR_CREAM = 0xFFF5F0E6.toInt()
-        private const val COLOR_FROST = 0x8A17130E.toInt()
+        private const val COLOR_BADGE_BG = 0xAA000000.toInt()
     }
 
     private var playerFragment: GeneratorPlayer? = null
@@ -153,33 +245,40 @@ class ScenePlayerActivity : AppCompatActivity() {
     private lateinit var portraitContent: LinearLayout
 
     // Overlay views
+    private lateinit var touchSurface: FrameLayout
+    private lateinit var blobLoadingOverlay: FrameLayout
+    private lateinit var loadingHeaderBar: LinearLayout
+    private lateinit var loadingTitleText: TextView
     private lateinit var controlsContainer: FrameLayout
     private lateinit var thinProgressBar: ProgressBar
-    private lateinit var bufferingSpinner: ProgressBar
     private lateinit var lockBlocker: FrameLayout
     private lateinit var unlockPill: TextView
     private lateinit var leftLockBtn: ImageButton
     private lateinit var playPauseBtn: ImageButton
     private lateinit var seekBar: SeekBar
     private lateinit var timeText: TextView
-    private lateinit var landscapeHeader: LinearLayout
-    private lateinit var landscapeTitle: TextView
-    private lateinit var landscapeSubtitle: TextView
-    private lateinit var landscapeSourcesBtn: ImageButton
-    private lateinit var portraitPrevBtn: ImageButton
-    private lateinit var portraitNextBtn: ImageButton
-    private lateinit var landscapeRewindWrap: LinearLayout
-    private lateinit var landscapeForwardWrap: LinearLayout
-    private lateinit var landscapeControlsGroup: LinearLayout
+    private lateinit var titleText: TextView
+    private lateinit var subtitleText: TextView
+    private lateinit var replay10Btn: ImageButton
+    private lateinit var forward10Btn: ImageButton
+    private lateinit var sourcesBtn: ImageButton
     private lateinit var pipBtn: ImageButton
+    private lateinit var resizeBtn: ImageButton
     private lateinit var fullscreenBtn: ImageButton
+    private lateinit var speed2xBadge: TextView
+    private lateinit var seekFeedbackLeft: TextView
+    private lateinit var seekFeedbackRight: TextView
+    private lateinit var gesturePill: TextView
 
     // Portrait panel chips
     private var portraitSubtitlesChip: TextView? = null
     private var portraitQualityChip: TextView? = null
     private var portraitSpeedChip: TextView? = null
 
-    private var controlsVisible = true
+    private var controlsVisible = false
+    private var isBufferingState = true
+    private var hasStartedPlayback = false
+    private var isHolding2x = false
     private var isLocked = false
     private var isInPip = false
     private var currentSpeed = 1.0f
@@ -187,6 +286,11 @@ class ScenePlayerActivity : AppCompatActivity() {
     private var currentSubtitleLabel = "Off"
     private var isSeeking = false
     private var lastPositionTickMs = -1L
+
+    private lateinit var audioManager: AudioManager
+    private var dragMode = 0 // 0=none, 1=brightness, 2=volume
+    private var dragStartY = 0f
+    private var dragStartVal = 0f
 
     private val uiHandler = Handler(Looper.getMainLooper())
     private val autoHideRunnable = Runnable { setControlsVisible(false) }
@@ -197,7 +301,7 @@ class ScenePlayerActivity : AppCompatActivity() {
     private val progressTickRunnable = object : Runnable {
         override fun run() {
             updatePlaybackTick()
-            uiHandler.postDelayed(this, 450L)
+            uiHandler.postDelayed(this, 350L)
         }
     }
 
@@ -205,6 +309,8 @@ class ScenePlayerActivity : AppCompatActivity() {
         CommonActivity.loadThemes(this)
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_scene_player)
+
+        audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
         videoWrapper = findViewById(R.id.scene_player_video_wrapper)
         videoContainer = findViewById(R.id.scene_player_video_container)
@@ -241,6 +347,7 @@ class ScenePlayerActivity : AppCompatActivity() {
         buildOverlayHud()
         buildPortraitInfoPanel()
         applyOrientationLayout(resources.configuration.orientation)
+        showBlobLoading(true)
 
         onBackPressedDispatcher.addCallback(this) {
             when {
@@ -270,6 +377,7 @@ class ScenePlayerActivity : AppCompatActivity() {
         super.onStop()
         uiHandler.removeCallbacks(progressTickRunnable)
         uiHandler.removeCallbacks(autoHideRunnable)
+        endHold2xIfNeeded()
     }
 
     override fun onDestroy() {
@@ -309,10 +417,15 @@ class ScenePlayerActivity : AppCompatActivity() {
             Toast.makeText(this, "Press & hold lock to unlock", Toast.LENGTH_SHORT).show()
             return
         }
+        if (isBufferingState && !hasStartedPlayback) return
         setControlsVisible(!controlsVisible)
     }
 
     private fun attachPlayerFragment(sourceBundle: CachedSourceBundle, index: Int) {
+        hasStartedPlayback = false
+        lastPositionTickMs = -1L
+        showBlobLoading(true)
+
         val orderedLinks = buildList {
             val safeIndex = index.coerceIn(0, sourceBundle.links.lastIndex)
             add(sourceBundle.links[safeIndex])
@@ -339,6 +452,7 @@ class ScenePlayerActivity : AppCompatActivity() {
 
         uiHandler.postDelayed({
             playerFragment?.sceneResize(currentResize, showToast = false)
+            playerFragment?.sceneSetSpeed(currentSpeed)
         }, 350L)
     }
 
@@ -356,17 +470,11 @@ class ScenePlayerActivity : AppCompatActivity() {
                 WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             insetsController.hide(WindowInsetsCompat.Type.systemBars())
 
-            landscapeHeader.visibility = View.VISIBLE
-            landscapeSourcesBtn.visibility = View.VISIBLE
-            landscapeRewindWrap.visibility = View.VISIBLE
-            landscapeForwardWrap.visibility = View.VISIBLE
-            landscapeControlsGroup.visibility = View.VISIBLE
+            subtitleText.visibility = if (subtitleText.text.isNotEmpty()) View.VISIBLE else View.GONE
             leftLockBtn.visibility = View.VISIBLE
             pipBtn.visibility = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) View.VISIBLE else View.GONE
-            portraitPrevBtn.visibility = View.GONE
-            portraitNextBtn.visibility = View.GONE
-            fullscreenBtn.setImageResource(android.R.drawable.ic_menu_close_clear_cancel)
-            setPlayCircleSize(72)
+            resizeBtn.visibility = View.VISIBLE
+            fullscreenBtn.setImageResource(R.drawable.ic_scene_fullscreen_exit)
         } else {
             val screenWidth = resources.displayMetrics.widthPixels
             val height16x9 = (screenWidth * 9f / 16f).roundToInt()
@@ -379,20 +487,14 @@ class ScenePlayerActivity : AppCompatActivity() {
             insetsController.isAppearanceLightStatusBars = true
             insetsController.show(WindowInsetsCompat.Type.systemBars())
 
-            landscapeHeader.visibility = View.GONE
-            landscapeSourcesBtn.visibility = View.GONE
-            landscapeRewindWrap.visibility = View.GONE
-            landscapeForwardWrap.visibility = View.GONE
-            landscapeControlsGroup.visibility = View.GONE
+            subtitleText.visibility = View.GONE
             leftLockBtn.visibility = View.GONE
-            val hasSeriesEps = episodesList.size > 1
-            portraitPrevBtn.visibility = if (hasSeriesEps) View.VISIBLE else View.GONE
-            portraitNextBtn.visibility = if (hasSeriesEps) View.VISIBLE else View.GONE
-            fullscreenBtn.setImageResource(android.R.drawable.ic_menu_crop)
-            setPlayCircleSize(56)
+            pipBtn.visibility = View.GONE
+            resizeBtn.visibility = View.GONE
+            fullscreenBtn.setImageResource(R.drawable.ic_scene_fullscreen)
         }
         videoWrapper.requestLayout()
-        scheduleAutoHide()
+        if (controlsVisible) scheduleAutoHide()
     }
 
     private fun toggleFullscreen() {
@@ -424,43 +526,123 @@ class ScenePlayerActivity : AppCompatActivity() {
         }
     }
 
+    private fun showBlobLoading(show: Boolean) {
+        isBufferingState = show
+        if (!::blobLoadingOverlay.isInitialized) return
+        if (show) {
+            blobLoadingOverlay.animate().cancel()
+            blobLoadingOverlay.alpha = 1f
+            blobLoadingOverlay.visibility = View.VISIBLE
+            loadingHeaderBar.visibility = if (!hasStartedPlayback) View.VISIBLE else View.GONE
+            if (!hasStartedPlayback) {
+                controlsVisible = false
+                controlsContainer.visibility = View.GONE
+            }
+        } else {
+            blobLoadingOverlay.animate()
+                .alpha(0f)
+                .setDuration(240L)
+                .withEndAction {
+                    if (!isBufferingState) {
+                        blobLoadingOverlay.visibility = View.GONE
+                    }
+                }
+                .start()
+        }
+    }
+
     private fun setControlsVisible(visible: Boolean) {
+        if (isHolding2x || isLocked) {
+            controlsVisible = false
+            controlsContainer.visibility = View.GONE
+            thinProgressBar.visibility = if (!isLocked) View.VISIBLE else View.GONE
+            return
+        }
         controlsVisible = visible
-        controlsContainer.visibility = if (visible && !isLocked) View.VISIBLE else View.GONE
-        thinProgressBar.visibility = if (!visible && !isLocked) View.VISIBLE else View.GONE
-        if (visible && !isLocked) {
+        controlsContainer.animate().cancel()
+        if (visible) {
+            controlsContainer.visibility = View.VISIBLE
+            controlsContainer.alpha = 0f
+            controlsContainer.animate().alpha(1f).setDuration(180L).start()
+            thinProgressBar.visibility = View.GONE
             scheduleAutoHide()
         } else {
             uiHandler.removeCallbacks(autoHideRunnable)
+            controlsContainer.animate()
+                .alpha(0f)
+                .setDuration(180L)
+                .withEndAction {
+                    if (!controlsVisible) controlsContainer.visibility = View.GONE
+                }
+                .start()
+            thinProgressBar.visibility = View.VISIBLE
         }
     }
 
     private fun scheduleAutoHide() {
         uiHandler.removeCallbacks(autoHideRunnable)
-        if (playerFragment?.player?.getIsPlaying() == true && !isLocked) {
+        val playing = playerFragment?.player?.getIsPlaying() == true
+        if (playing && !isLocked && controlsVisible) {
             uiHandler.postDelayed(autoHideRunnable, 3000L)
         }
+    }
+
+    private fun startHold2x() {
+        if (isLocked || isHolding2x) return
+        isHolding2x = true
+        playerFragment?.player?.setPlaybackSpeed(2.0f)
+        setControlsVisible(false)
+        speed2xBadge.visibility = View.VISIBLE
+        speed2xBadge.alpha = 0f
+        speed2xBadge.animate().alpha(1f).setDuration(120L).start()
+    }
+
+    private fun endHold2xIfNeeded() {
+        if (!isHolding2x) return
+        isHolding2x = false
+        playerFragment?.player?.setPlaybackSpeed(currentSpeed)
+        speed2xBadge.animate()
+            .alpha(0f)
+            .setDuration(120L)
+            .withEndAction {
+                if (!isHolding2x) speed2xBadge.visibility = View.GONE
+            }
+            .start()
     }
 
     private fun setLocked(locked: Boolean) {
         isLocked = locked
         playerFragment?.sceneSetLocked(locked)
         lockBlocker.visibility = if (locked) View.VISIBLE else View.GONE
-        setControlsVisible(!locked)
         if (locked) {
+            endHold2xIfNeeded()
+            setControlsVisible(false)
             Toast.makeText(this, "Screen locked", Toast.LENGTH_SHORT).show()
+        } else {
+            setControlsVisible(true)
         }
     }
 
     private fun buildOverlayHud() {
         overlayLayer.removeAllViews()
 
-        // Thin 3dp red progress bar visible even when controls hide
+        // 1) Touch gesture surface (SingleTap = toggle controls, DoubleTap = ±10s / play-pause, LongPress = 2x, Edge swipe = brightness/volume)
+        touchSurface = FrameLayout(this)
+        setupTouchGestures()
+        overlayLayer.addView(
+            touchSurface,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            ),
+        )
+
+        // 2) Thin 3dp red progress line visible when controls are hidden
         thinProgressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 1000
             progressTintList = ColorStateList.valueOf(COLOR_RED)
             progressBackgroundTintList = ColorStateList.valueOf(0x44FFFFFF)
-            visibility = View.GONE
+            visibility = View.VISIBLE
         }
         overlayLayer.addView(
             thinProgressBar,
@@ -471,17 +653,57 @@ class ScenePlayerActivity : AppCompatActivity() {
             ),
         )
 
-        // Custom Cream/Red buffering spinner
-        bufferingSpinner = ProgressBar(this).apply {
-            indeterminateTintList = ColorStateList.valueOf(COLOR_RED)
-            visibility = View.GONE
+        // 3) 25dp SceneBlobLoadingView on black with top title + back button during initial load
+        blobLoadingOverlay = FrameLayout(this).apply {
+            setBackgroundColor(Color.BLACK)
         }
+        blobLoadingOverlay.addView(
+            SceneBlobLoadingView(this, 25f),
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            ),
+        )
+        loadingHeaderBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(10), dp(14), dp(8))
+        }
+        val loadBackBtn = makeLineIconBtn(R.drawable.ic_scene_arrow_back) {
+            onBackPressedDispatcher.onBackPressed()
+        }
+        loadingTitleText = TextView(this).apply {
+            text = bundle?.detail?.name ?: "Loading…"
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            typeface = Typeface.SERIF
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            setPadding(dp(8), 0, 0, 0)
+        }
+        loadingHeaderBar.addView(loadBackBtn)
+        loadingHeaderBar.addView(
+            loadingTitleText,
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
+        )
+        blobLoadingOverlay.addView(
+            loadingHeaderBar,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP,
+            ),
+        )
         overlayLayer.addView(
-            bufferingSpinner,
-            FrameLayout.LayoutParams(dp(44), dp(44), Gravity.CENTER),
+            blobLoadingOverlay,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            ),
         )
 
-        controlsContainer = FrameLayout(this)
+        // 4) Controls container (clean white line icons, NO circles)
+        controlsContainer = FrameLayout(this).apply { visibility = View.GONE }
         overlayLayer.addView(
             controlsContainer,
             FrameLayout.LayoutParams(
@@ -490,182 +712,138 @@ class ScenePlayerActivity : AppCompatActivity() {
             ),
         )
 
-        // Top gradient scrim (max 55% black)
         val topScrim = View(this).apply {
             background = GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(0x8C000000.toInt(), Color.TRANSPARENT),
+                intArrayOf(0x88000000.toInt(), Color.TRANSPARENT),
             )
         }
         controlsContainer.addView(
             topScrim,
-            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(96), Gravity.TOP),
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(88), Gravity.TOP),
         )
 
-        // Bottom gradient scrim (max 55% black)
         val bottomScrim = View(this).apply {
             background = GradientDrawable(
                 GradientDrawable.Orientation.BOTTOM_TOP,
-                intArrayOf(0x8C000000.toInt(), Color.TRANSPARENT),
+                intArrayOf(0x88000000.toInt(), Color.TRANSPARENT),
             )
         }
         controlsContainer.addView(
             bottomScrim,
-            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(96), Gravity.BOTTOM),
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(88), Gravity.BOTTOM),
         )
 
-        // Top bar
+        // Top bar: arrow_back, title, layers (Sources), closed_caption (CC), tune (Settings)
         val topBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(14), dp(12), dp(14), dp(8))
+            setPadding(dp(12), dp(10), dp(12), dp(6))
         }
-        val backBtn = makeFrostedCircleButton(androidx.appcompat.R.drawable.abc_ic_ab_back_material) {
+        val backBtn = makeLineIconBtn(R.drawable.ic_scene_arrow_back) {
             onBackPressedDispatcher.onBackPressed()
         }
         topBar.addView(backBtn)
 
-        landscapeHeader = LinearLayout(this).apply {
+        val titleCol = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), 0, dp(12), 0)
-            visibility = View.GONE
+            setPadding(dp(8), 0, dp(8), 0)
         }
-        landscapeTitle = TextView(this).apply {
+        titleText = TextView(this).apply {
             text = bundle?.detail?.name ?: "Now Playing"
-            setTextColor(COLOR_CREAM)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
             typeface = Typeface.SERIF
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
         }
         val subLabel = currentEpisodeLabel() ?: bundle?.detail?.year?.takeIf { it > 1900 }?.toString() ?: ""
-        landscapeSubtitle = TextView(this).apply {
+        subtitleText = TextView(this).apply {
             text = subLabel
-            setTextColor(0xCCFAF5EB.toInt())
+            setTextColor(0xCCFFFFFF.toInt())
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
-            visibility = if (subLabel.isNotEmpty()) View.VISIBLE else View.GONE
+            visibility = View.GONE
         }
-        val redUnderline = View(this).apply { setBackgroundColor(COLOR_RED) }
-        landscapeHeader.addView(landscapeTitle)
-        landscapeHeader.addView(landscapeSubtitle)
-        landscapeHeader.addView(
-            redUnderline,
-            LinearLayout.LayoutParams(dp(28), dp(2)).apply { topMargin = dp(4) },
-        )
-        topBar.addView(
-            landscapeHeader,
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
-        )
+        titleCol.addView(titleText)
+        titleCol.addView(subtitleText)
+        topBar.addView(titleCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
 
-        val spacer = View(this)
-        topBar.addView(spacer, LinearLayout.LayoutParams(0, 1, 0.01f))
-
-        landscapeSourcesBtn = makeFrostedCircleButton(android.R.drawable.ic_menu_sort_by_size) {
+        sourcesBtn = makeLineIconBtn(R.drawable.ic_scene_layers) {
+            scheduleAutoHide()
             showSourcesSheet()
-        }.apply { visibility = View.GONE }
-        val ccBtn = makeFrostedTextButton("CC") { showSubtitlesSheet() }
-        val settingsBtn = makeFrostedCircleButton(android.R.drawable.ic_menu_preferences) {
+        }
+        val ccBtn = makeLineIconBtn(R.drawable.ic_scene_cc) {
+            scheduleAutoHide()
+            showSubtitlesSheet()
+        }
+        val tuneBtn = makeLineIconBtn(R.drawable.ic_scene_tune) {
+            scheduleAutoHide()
             showPlaybackSettingsSheet()
         }
-        topBar.addView(landscapeSourcesBtn)
-        topBar.addView(
-            ccBtn,
-            LinearLayout.LayoutParams(dp(38), dp(38)).apply { marginStart = dp(8) },
-        )
-        topBar.addView(
-            settingsBtn,
-            LinearLayout.LayoutParams(dp(38), dp(38)).apply { marginStart = dp(8) },
-        )
+        topBar.addView(sourcesBtn)
+        topBar.addView(ccBtn)
+        topBar.addView(tuneBtn)
         controlsContainer.addView(
             topBar,
             FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP),
         )
 
-        // Left-center Lock button (landscape)
-        leftLockBtn = makeFrostedCircleButton(android.R.drawable.ic_lock_lock) {
+        // Left-center lock_outline (landscape)
+        leftLockBtn = makeLineIconBtn(R.drawable.ic_scene_lock) {
             setLocked(true)
         }.apply { visibility = View.GONE }
         controlsContainer.addView(
             leftLockBtn,
-            FrameLayout.LayoutParams(dp(40), dp(40), Gravity.CENTER_VERTICAL or Gravity.START).apply {
-                marginStart = dp(16)
+            FrameLayout.LayoutParams(dp(44), dp(44), Gravity.CENTER_VERTICAL or Gravity.START).apply {
+                marginStart = dp(12)
             },
         )
 
-        // Center controls: Portrait (Prev, Play, Next) / Landscape (-10s, Play, +10s)
+        // Center controls: replay_10 | play/pause | forward_10 (clean white line icons, NO circles, NO labels)
         val centerRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
-
-        portraitPrevBtn = makeFrostedCircleButton(android.R.drawable.ic_media_previous) {
-            switchToAdjacentEpisode(-1)
-        }
-        landscapeRewindWrap = makeSeekJumpButton("-10s", "REWIND") {
+        replay10Btn = makeLineIconBtn(R.drawable.ic_scene_replay_10, sizeDp = 48, iconPadDp = 8) {
             playerFragment?.player?.seekTime(-10_000L)
+            showSeekBadge(isForward = false)
             scheduleAutoHide()
         }
-
-        playPauseBtn = ImageButton(this).apply {
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(COLOR_CREAM)
-                setStroke(dp(2), COLOR_RED)
-            }
-            setColorFilter(COLOR_RED)
-            setImageResource(android.R.drawable.ic_media_pause)
-            scaleType = ImageView.ScaleType.CENTER_INSIDE
-            setOnClickListener {
-                val p = playerFragment?.player ?: return@setOnClickListener
-                if (p.getIsPlaying()) {
-                    p.handleEvent(CSPlayerEvent.Pause, PlayerEventSource.UI)
-                    window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                } else {
-                    p.handleEvent(CSPlayerEvent.Play, PlayerEventSource.UI)
-                    window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                }
-                updatePlayPauseIcon()
-                scheduleAutoHide()
-            }
+        playPauseBtn = makeLineIconBtn(R.drawable.ic_scene_pause, sizeDp = 58, iconPadDp = 8) {
+            togglePlayPause()
+            scheduleAutoHide()
         }
-
-        portraitNextBtn = makeFrostedCircleButton(android.R.drawable.ic_media_next) {
-            switchToAdjacentEpisode(1)
-        }
-        landscapeForwardWrap = makeSeekJumpButton("+10s", "FORWARD") {
+        forward10Btn = makeLineIconBtn(R.drawable.ic_scene_forward_10, sizeDp = 48, iconPadDp = 8) {
             playerFragment?.player?.seekTime(10_000L)
+            showSeekBadge(isForward = true)
             scheduleAutoHide()
         }
-
-        centerRow.addView(portraitPrevBtn)
-        centerRow.addView(landscapeRewindWrap)
+        centerRow.addView(replay10Btn)
         centerRow.addView(
             playPauseBtn,
-            LinearLayout.LayoutParams(dp(56), dp(56)).apply {
-                marginStart = dp(20)
-                marginEnd = dp(20)
+            LinearLayout.LayoutParams(dp(58), dp(58)).apply {
+                marginStart = dp(24)
+                marginEnd = dp(24)
             },
         )
-        centerRow.addView(portraitNextBtn)
-        centerRow.addView(landscapeForwardWrap)
-
+        centerRow.addView(forward10Btn)
         controlsContainer.addView(
             centerRow,
             FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER),
         )
 
-        // Bottom bar: SeekBar + time + Resize + PiP + Fullscreen
+        // Bottom bar: SeekBar + time + pip + aspect_ratio + fullscreen
         val bottomCol = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(6), dp(12), dp(8))
+            setPadding(dp(12), dp(4), dp(12), dp(6))
         }
         seekBar = SeekBar(this).apply {
             max = 1000
             progressTintList = ColorStateList.valueOf(COLOR_RED)
             progressBackgroundTintList = ColorStateList.valueOf(0x55FFFFFF)
-            thumbTintList = ColorStateList.valueOf(COLOR_CREAM)
+            thumbTintList = ColorStateList.valueOf(Color.WHITE)
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
                     if (fromUser) {
@@ -701,28 +879,24 @@ class ScenePlayerActivity : AppCompatActivity() {
         }
         timeText = TextView(this).apply {
             text = "0:00 / 0:00"
-            setTextColor(COLOR_CREAM)
+            setTextColor(Color.WHITE)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
         }
-        bottomRow.addView(
-            timeText,
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
-        )
+        bottomRow.addView(timeText, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
 
-        landscapeControlsGroup = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            visibility = View.GONE
+        pipBtn = makeLineIconBtn(R.drawable.ic_scene_pip, sizeDp = 38, iconPadDp = 7) {
+            scheduleAutoHide()
+            enterPipIfSupported()
         }
-        val resizeBtn = makeSmallIconBtn(android.R.drawable.ic_menu_zoom) { cycleResizeMode() }
-        pipBtn = makeSmallIconBtn(android.R.drawable.ic_menu_gallery) { enterPipIfSupported() }
-        landscapeControlsGroup.addView(resizeBtn)
-        landscapeControlsGroup.addView(pipBtn)
-        bottomRow.addView(landscapeControlsGroup)
-
-        fullscreenBtn = makeSmallIconBtn(android.R.drawable.ic_menu_crop) {
+        resizeBtn = makeLineIconBtn(R.drawable.ic_scene_aspect_ratio, sizeDp = 38, iconPadDp = 7) {
+            scheduleAutoHide()
+            cycleResizeMode()
+        }
+        fullscreenBtn = makeLineIconBtn(R.drawable.ic_scene_fullscreen, sizeDp = 38, iconPadDp = 7) {
             toggleFullscreen()
         }
+        bottomRow.addView(pipBtn)
+        bottomRow.addView(resizeBtn)
         bottomRow.addView(fullscreenBtn)
         bottomCol.addView(bottomRow)
 
@@ -731,7 +905,48 @@ class ScenePlayerActivity : AppCompatActivity() {
             FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM),
         )
 
-        // Lock overlay blocker (left-center unlock pill, 1s press-and-hold)
+        // 5) Floating feedback badges ("» 2x", "-10s", "+10s", brightness/volume pill)
+        speed2xBadge = makeFloatingBadge("» 2x")
+        overlayLayer.addView(
+            speed2xBadge,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP or Gravity.CENTER_HORIZONTAL,
+            ).apply { topMargin = dp(16) },
+        )
+
+        seekFeedbackLeft = makeFloatingBadge("-10s")
+        overlayLayer.addView(
+            seekFeedbackLeft,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER_VERTICAL or Gravity.START,
+            ).apply { marginStart = dp(32) },
+        )
+
+        seekFeedbackRight = makeFloatingBadge("+10s")
+        overlayLayer.addView(
+            seekFeedbackRight,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER_VERTICAL or Gravity.END,
+            ).apply { marginEnd = dp(32) },
+        )
+
+        gesturePill = makeFloatingBadge("")
+        overlayLayer.addView(
+            gesturePill,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER,
+            ),
+        )
+
+        // 6) Lock blocker (only Lock button visible, 1s press-and-hold to unlock)
         lockBlocker = FrameLayout(this).apply {
             visibility = View.GONE
             isClickable = true
@@ -746,12 +961,12 @@ class ScenePlayerActivity : AppCompatActivity() {
         }
         unlockPill = TextView(this).apply {
             text = "Unlock (hold 1s)"
-            setTextColor(COLOR_CREAM)
+            setTextColor(Color.WHITE)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             setPadding(dp(12), dp(8), dp(12), dp(8))
             alpha = 0.78f
             background = GradientDrawable().apply {
-                setColor(COLOR_FROST)
+                setColor(COLOR_BADGE_BG)
                 cornerRadius = dp(999).toFloat()
                 setStroke(1, 0x55FFFFFF)
             }
@@ -793,6 +1008,130 @@ class ScenePlayerActivity : AppCompatActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT,
             ),
         )
+    }
+
+    private fun setupTouchGestures() {
+        val detector = GestureDetector(
+            this,
+            object : GestureDetector.SimpleOnGestureListener() {
+                override fun onDown(e: MotionEvent): Boolean = true
+
+                override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
+                    onVideoTapped()
+                    return true
+                }
+
+                override fun onDoubleTap(e: MotionEvent): Boolean {
+                    if (isLocked) return true
+                    val w = touchSurface.width.coerceAtLeast(1)
+                    when {
+                        e.x < w / 3f -> {
+                            playerFragment?.player?.seekTime(-10_000L)
+                            showSeekBadge(isForward = false)
+                        }
+                        e.x > (w * 2f) / 3f -> {
+                            playerFragment?.player?.seekTime(10_000L)
+                            showSeekBadge(isForward = true)
+                        }
+                        else -> togglePlayPause()
+                    }
+                    return true
+                }
+
+                override fun onLongPress(e: MotionEvent) {
+                    startHold2x()
+                }
+            },
+        )
+
+        touchSurface.setOnTouchListener { _, event ->
+            if (isLocked) return@setOnTouchListener false
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    dragMode = 0
+                    dragStartY = event.y
+                    val lp = window.attributes
+                    dragStartVal = if (event.x < touchSurface.width / 2f) {
+                        if (lp.screenBrightness < 0f) 0.5f else lp.screenBrightness
+                    } else {
+                        val maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                        audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / maxVol
+                    }
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    if (!isHolding2x) {
+                        val dy = dragStartY - event.y
+                        if (dragMode == 0 && abs(dy) > dp(24)) {
+                            dragMode = if (event.x < touchSurface.width / 2f) 1 else 2
+                        }
+                        if (dragMode == 1) {
+                            val h = touchSurface.height.coerceAtLeast(1)
+                            val next = (dragStartVal + dy / h).coerceIn(0.05f, 1.0f)
+                            val lp = window.attributes
+                            lp.screenBrightness = next
+                            window.attributes = lp
+                            showGesturePill("Brightness ${(next * 100).roundToInt()}%")
+                        } else if (dragMode == 2) {
+                            val h = touchSurface.height.coerceAtLeast(1)
+                            val next = (dragStartVal + dy / h).coerceIn(0f, 1f)
+                            val maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                            audioManager.setStreamVolume(
+                                AudioManager.STREAM_MUSIC,
+                                (next * maxVol).roundToInt().coerceIn(0, maxVol),
+                                0,
+                            )
+                            showGesturePill("Volume ${(next * 100).roundToInt()}%")
+                        }
+                    }
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    endHold2xIfNeeded()
+                    dragMode = 0
+                }
+            }
+            detector.onTouchEvent(event)
+            true
+        }
+    }
+
+    private fun togglePlayPause() {
+        val p = playerFragment?.player ?: return
+        if (p.getIsPlaying()) {
+            p.handleEvent(CSPlayerEvent.Pause, PlayerEventSource.UI)
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            uiHandler.removeCallbacks(autoHideRunnable)
+        } else {
+            p.handleEvent(CSPlayerEvent.Play, PlayerEventSource.UI)
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            scheduleAutoHide()
+        }
+        updatePlayPauseIcon()
+    }
+
+    private fun showSeekBadge(isForward: Boolean) {
+        val view = if (isForward) seekFeedbackRight else seekFeedbackLeft
+        view.animate().cancel()
+        view.visibility = View.VISIBLE
+        view.alpha = 1f
+        view.animate()
+            .alpha(0f)
+            .setStartDelay(450L)
+            .setDuration(220L)
+            .withEndAction { view.visibility = View.GONE }
+            .start()
+    }
+
+    private fun showGesturePill(label: String) {
+        gesturePill.animate().cancel()
+        gesturePill.text = label
+        gesturePill.visibility = View.VISIBLE
+        gesturePill.alpha = 1f
+        gesturePill.animate()
+            .alpha(0f)
+            .setStartDelay(550L)
+            .setDuration(200L)
+            .withEndAction { gesturePill.visibility = View.GONE }
+            .start()
     }
 
     private fun buildPortraitInfoPanel() {
@@ -837,7 +1176,6 @@ class ScenePlayerActivity : AppCompatActivity() {
             )
         }
 
-        // Control chips row: Quality, Subtitles, Speed, Sources
         val chipsScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
         val chipsRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val qChip = makeCreamChip("Quality ${currentQualityLabel()}") { showQualitySheet() }
@@ -855,7 +1193,6 @@ class ScenePlayerActivity : AppCompatActivity() {
         chipsScroll.addView(chipsRow)
         portraitContent.addView(chipsScroll)
 
-        // Episodes (series) OR More Like This 2:3 Poster Row (movies)
         val currentIdx = episodesList.indexOfFirst { it.data == episodeId }
         val hasNext = episodesList.size > 1 && currentIdx in 0 until episodesList.lastIndex
         if (hasNext) {
@@ -911,19 +1248,14 @@ class ScenePlayerActivity : AppCompatActivity() {
                         setPadding(0, dp(20), 0, dp(10))
                     },
                 )
-                val recScroll = HorizontalScrollView(this).apply {
-                    isHorizontalScrollBarEnabled = false
-                }
+                val recScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
                 val recRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-                recs.take(12).forEach { rec ->
-                    recRow.addView(buildRecommendationPosterCard(rec))
-                }
+                recs.take(12).forEach { rec -> recRow.addView(buildRecommendationPosterCard(rec)) }
                 recScroll.addView(recRow)
                 portraitContent.addView(recScroll)
             }
         }
 
-        // Synopsis (3 lines) + Cast (only if data exists, never N/A)
         val plot = detail?.plot?.trim()
         if (!plot.isNullOrBlank()) {
             portraitContent.addView(
@@ -992,7 +1324,6 @@ class ScenePlayerActivity : AppCompatActivity() {
             clipToOutline = true
         }
 
-        // Serif initial placeholder underneath
         val initialText = rec.name.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "S"
         posterBox.addView(
             TextView(this).apply {
@@ -1008,9 +1339,7 @@ class ScenePlayerActivity : AppCompatActivity() {
 
         val posterUrl = rec.posterUrl
         if (!posterUrl.isNullOrBlank()) {
-            val img = ImageView(this).apply {
-                scaleType = ImageView.ScaleType.CENTER_CROP
-            }
+            val img = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
             img.load(posterUrl)
             posterBox.addView(
                 img,
@@ -1037,9 +1366,7 @@ class ScenePlayerActivity : AppCompatActivity() {
     private fun openRecommendationDetail(rec: SearchResponse) {
         val player = playerFragment?.player
         val wasPlaying = player?.getIsPlaying() == true
-        if (wasPlaying) {
-            player?.handleEvent(CSPlayerEvent.Pause, PlayerEventSource.UI)
-        }
+        if (wasPlaying) player?.handleEvent(CSPlayerEvent.Pause, PlayerEventSource.UI)
 
         val dialog = BottomSheetDialog(this)
         val root = LinearLayout(this).apply {
@@ -1073,27 +1400,26 @@ class ScenePlayerActivity : AppCompatActivity() {
                 setPadding(0, 0, 0, dp(16))
             },
         )
-        val playBtn = TextView(this).apply {
-            text = "Play ${rec.name}"
-            setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-            setTypeface(typeface, Typeface.BOLD)
-            gravity = Gravity.CENTER
-            setPadding(dp(16), dp(13), dp(16), dp(13))
-            background = GradientDrawable().apply {
-                setColor(COLOR_RED)
-                cornerRadius = dp(999).toFloat()
-            }
-            setOnClickListener {
-                dialog.dismiss()
-                loadAndPlayRecommendation(rec)
-            }
-        }
-        root.addView(playBtn)
+        root.addView(
+            TextView(this).apply {
+                text = "Play ${rec.name}"
+                setTextColor(Color.WHITE)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                setTypeface(typeface, Typeface.BOLD)
+                gravity = Gravity.CENTER
+                setPadding(dp(16), dp(13), dp(16), dp(13))
+                background = GradientDrawable().apply {
+                    setColor(COLOR_RED)
+                    cornerRadius = dp(999).toFloat()
+                }
+                setOnClickListener {
+                    dialog.dismiss()
+                    loadAndPlayRecommendation(rec)
+                }
+            },
+        )
         dialog.setOnDismissListener {
-            if (wasPlaying) {
-                playerFragment?.player?.handleEvent(CSPlayerEvent.Play, PlayerEventSource.UI)
-            }
+            if (wasPlaying) playerFragment?.player?.handleEvent(CSPlayerEvent.Play, PlayerEventSource.UI)
         }
         dialog.setContentView(root)
         dialog.show()
@@ -1122,7 +1448,7 @@ class ScenePlayerActivity : AppCompatActivity() {
                     api.loadLinks(
                         data = dataUrl,
                         isCasting = false,
-                        subtitleCallback = { subs.add(com.lagradost.cloudstream3.ui.player.PlayerSubtitleHelper.getSubtitleData(it)) },
+                        subtitleCallback = { subs.add(PlayerSubtitleHelper.getSubtitleData(it)) },
                         callback = { links.add(it) },
                     )
                 }
@@ -1146,7 +1472,8 @@ class ScenePlayerActivity : AppCompatActivity() {
             resumeApplied = false
             attachPlayerFragment(newBundle, 0)
             buildPortraitInfoPanel()
-            landscapeTitle.text = loaded.name
+            titleText.text = loaded.name
+            loadingTitleText.text = loaded.name
         }
     }
 
@@ -1163,9 +1490,7 @@ class ScenePlayerActivity : AppCompatActivity() {
                     if (isCurrent) COLOR_RED else COLOR_HAIRLINE,
                 )
             }
-            setOnClickListener {
-                if (!isCurrent) switchToEpisode(ep)
-            }
+            setOnClickListener { if (!isCurrent) switchToEpisode(ep) }
         }
         val numView = TextView(this).apply {
             text = "$num"
@@ -1227,9 +1552,7 @@ class ScenePlayerActivity : AppCompatActivity() {
     private fun switchToAdjacentEpisode(delta: Int) {
         val idx = episodesList.indexOfFirst { it.data == episodeId }
         val nextIdx = idx + delta
-        if (nextIdx in episodesList.indices) {
-            switchToEpisode(episodesList[nextIdx])
-        }
+        if (nextIdx in episodesList.indices) switchToEpisode(episodesList[nextIdx])
     }
 
     private fun switchToEpisode(ep: Episode) {
@@ -1244,7 +1567,7 @@ class ScenePlayerActivity : AppCompatActivity() {
                     api.loadLinks(
                         data = ep.data,
                         isCasting = false,
-                        subtitleCallback = { subs.add(com.lagradost.cloudstream3.ui.player.PlayerSubtitleHelper.getSubtitleData(it)) },
+                        subtitleCallback = { subs.add(PlayerSubtitleHelper.getSubtitleData(it)) },
                         callback = { links.add(it) },
                     )
                 }
@@ -1267,7 +1590,7 @@ class ScenePlayerActivity : AppCompatActivity() {
             resumeApplied = false
             attachPlayerFragment(newBundle, 0)
             buildPortraitInfoPanel()
-            landscapeSubtitle.text = currentEpisodeLabel() ?: ""
+            subtitleText.text = currentEpisodeLabel() ?: ""
         }
     }
 
@@ -1340,9 +1663,7 @@ class ScenePlayerActivity : AppCompatActivity() {
         val currentAudio = tracks?.currentAudioTrack
         showSceneSheet("Audio Language") { container, dialog ->
             if (audioTracks.isEmpty()) {
-                container.addView(
-                    makeSheetOptionRow("Default Audio", true) { dialog.dismiss() },
-                )
+                container.addView(makeSheetOptionRow("Default Audio", true) { dialog.dismiss() })
             } else {
                 audioTracks.forEach { track ->
                     val label = track.label?.takeIf { it.isNotBlank() }
@@ -1364,8 +1685,7 @@ class ScenePlayerActivity : AppCompatActivity() {
     private fun showQualitySheet() {
         val player = playerFragment?.player ?: return
         val tracks = runCatching { player.getVideoTracks() }.getOrNull()
-        val videoTracks = tracks?.allVideoTracks.orEmpty()
-            .sortedByDescending { it.height ?: 0 }
+        val videoTracks = tracks?.allVideoTracks.orEmpty().sortedByDescending { it.height ?: 0 }
         val currentVideo = tracks?.currentVideoTrack
 
         showSceneSheet("Quality") { container, dialog ->
@@ -1692,10 +2012,16 @@ class ScenePlayerActivity : AppCompatActivity() {
             ).show()
         }
 
-        // Show custom red spinner if playing but position hasn't advanced yet
-        val isBuffering = playing && (dur <= 0L || pos == lastPositionTickMs)
+        val advancing = dur > 0L && (pos > lastPositionTickMs || pos > 0L && !playing)
+        if (advancing && !hasStartedPlayback) {
+            hasStartedPlayback = true
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+        val bufferingNow = !hasStartedPlayback || (playing && pos == lastPositionTickMs)
         lastPositionTickMs = pos
-        bufferingSpinner.visibility = if (isBuffering) View.VISIBLE else View.GONE
+        if (bufferingNow != isBufferingState) {
+            showBlobLoading(bufferingNow)
+        }
 
         if (!isSeeking && dur > 0L) {
             val pct = ((pos.toDouble() / dur.toDouble()) * 1000.0).roundToInt().coerceIn(0, 1000)
@@ -1709,82 +2035,39 @@ class ScenePlayerActivity : AppCompatActivity() {
     private fun updatePlayPauseIcon() {
         val playing = playerFragment?.player?.getIsPlaying() == true
         playPauseBtn.setImageResource(
-            if (playing) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play,
+            if (playing) R.drawable.ic_scene_pause else R.drawable.ic_scene_play,
         )
     }
 
-    private fun setPlayCircleSize(dpSize: Int) {
-        val px = dp(dpSize)
-        val lp = playPauseBtn.layoutParams as LinearLayout.LayoutParams
-        lp.width = px
-        lp.height = px
-        playPauseBtn.layoutParams = lp
-    }
-
-    private fun makeFrostedCircleButton(iconRes: Int, onClick: () -> Unit): ImageButton {
+    private fun makeLineIconBtn(
+        iconRes: Int,
+        sizeDp: Int = 40,
+        iconPadDp: Int = 8,
+        onClick: () -> Unit,
+    ): ImageButton {
+        val pad = dp(iconPadDp)
         return ImageButton(this).apply {
             setImageResource(iconRes)
-            setColorFilter(COLOR_CREAM)
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(COLOR_FROST)
-                setStroke(1, 0x44FFFFFF)
-            }
-            scaleType = ImageView.ScaleType.CENTER_INSIDE
-            layoutParams = LinearLayout.LayoutParams(dp(38), dp(38))
-            setOnClickListener { onClick() }
-        }
-    }
-
-    private fun makeFrostedTextButton(label: String, onClick: () -> Unit): TextView {
-        return TextView(this).apply {
-            text = label
-            setTextColor(COLOR_CREAM)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-            setTypeface(typeface, Typeface.BOLD)
-            gravity = Gravity.CENTER
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(COLOR_FROST)
-                setStroke(1, 0x44FFFFFF)
-            }
-            layoutParams = LinearLayout.LayoutParams(dp(38), dp(38))
-            setOnClickListener { onClick() }
-        }
-    }
-
-    private fun makeSeekJumpButton(jump: String, caption: String, onClick: () -> Unit): LinearLayout {
-        return LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(dp(12), dp(8), dp(12), dp(8))
-            addView(
-                TextView(this@ScenePlayerActivity).apply {
-                    text = jump
-                    setTextColor(COLOR_CREAM)
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-                    setTypeface(typeface, Typeface.BOLD)
-                },
-            )
-            addView(
-                TextView(this@ScenePlayerActivity).apply {
-                    text = caption
-                    setTextColor(0xBBFAF5EB.toInt())
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 9f)
-                    letterSpacing = 0.1f
-                },
-            )
-            setOnClickListener { onClick() }
-        }
-    }
-
-    private fun makeSmallIconBtn(iconRes: Int, onClick: () -> Unit): ImageButton {
-        return ImageButton(this).apply {
-            setImageResource(iconRes)
-            setColorFilter(COLOR_CREAM)
             setBackgroundColor(Color.TRANSPARENT)
-            layoutParams = LinearLayout.LayoutParams(dp(34), dp(34)).apply { marginEnd = dp(4) }
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            setPadding(pad, pad, pad, pad)
+            layoutParams = LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp))
             setOnClickListener { onClick() }
+        }
+    }
+
+    private fun makeFloatingBadge(textLabel: String): TextView {
+        return TextView(this).apply {
+            text = textLabel
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setTypeface(typeface, Typeface.BOLD)
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+            visibility = View.GONE
+            background = GradientDrawable().apply {
+                setColor(COLOR_BADGE_BG)
+                cornerRadius = dp(999).toFloat()
+            }
         }
     }
 
