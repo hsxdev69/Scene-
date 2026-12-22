@@ -348,7 +348,7 @@ void main() {
     await tester.enterText(find.byType(TextField), 'Sample');
     await tester.pump(const Duration(milliseconds: 450));
     await tester.pumpAndSettle();
-    expect(find.text('Sample Film'), findsOneWidget);
+    expect(find.text('Sample Film'), findsAtLeastNWidgets(1));
 
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();

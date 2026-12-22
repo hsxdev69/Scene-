@@ -68,34 +68,51 @@ class _SerifInitialBlock extends StatelessWidget {
         color: p.paperRaised,
         border: Border.all(color: p.hairline),
       ),
-      padding: const EdgeInsets.all(10),
+      padding: const EdgeInsets.all(6),
       child: showInitial
-          ? Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(
-                  initial,
-                  style: TextStyle(
-                    fontFamily: 'serif',
-                    fontSize: 32,
-                    fontWeight: FontWeight.w700,
-                    color: p.cinemaRed,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  item.title,
-                  maxLines: 2,
-                  textAlign: TextAlign.center,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontFamily: 'serif',
-                    color: p.ink,
-                    fontWeight: FontWeight.w600,
-                    fontSize: 12,
-                  ),
-                ),
-              ],
+          ? LayoutBuilder(
+              builder: (context, constraints) {
+                if (constraints.maxWidth < 60 || constraints.maxHeight < 80) {
+                  return Center(
+                    child: Text(
+                      initial,
+                      style: TextStyle(
+                        fontFamily: 'serif',
+                        fontSize: 20,
+                        fontWeight: FontWeight.w700,
+                        color: p.cinemaRed,
+                      ),
+                    ),
+                  );
+                }
+                return Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      initial,
+                      style: TextStyle(
+                        fontFamily: 'serif',
+                        fontSize: 32,
+                        fontWeight: FontWeight.w700,
+                        color: p.cinemaRed,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      item.title,
+                      maxLines: 2,
+                      textAlign: TextAlign.center,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: 'serif',
+                        color: p.ink,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                );
+              },
             )
           : const SizedBox.shrink(),
     );
