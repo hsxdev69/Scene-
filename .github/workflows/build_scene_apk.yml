@@ -15,7 +15,7 @@ on:
         default: debug
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: panflix-apk-${{ github.ref }}
@@ -95,3 +95,16 @@ jobs:
           name: panflix-${{ inputs.build_type || 'release' }}-arm64-apk
           path: app/build/outputs/apk/prerelease/**/*.apk
           if-no-files-found: error
+
+      - name: Update GitHub Release APK
+        if: github.event_name == 'push' || inputs.build_type == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          APK=$(find app/build/outputs/apk/prerelease/release -name "*.apk" | head -n 1)
+          cp "$APK" PanFlix-arm64.apk
+          if gh release view v1.0.0 >/dev/null 2>&1; then
+            gh release upload v1.0.0 PanFlix-arm64.apk --clobber
+          else
+            gh release create v1.0.0 PanFlix-arm64.apk --title "PanFlix v1.0.0" --notes "PanFlix Android Release (arm64-v8a, com.harshal.panflix)"
+          fi
