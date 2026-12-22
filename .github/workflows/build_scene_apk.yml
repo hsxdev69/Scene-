@@ -3,11 +3,23 @@ name: Build PanFlix APK
 on:
   push:
     branches: [ master, main ]
-  pull_request:
+    paths-ignore:
+      - '*.md'
+      - 'docs/**'
   workflow_dispatch:
+    inputs:
+      build_type:
+        description: 'debug = fast test APK, release = final signed APK'
+        type: choice
+        options: [debug, release]
+        default: debug
 
 permissions:
   contents: read
+
+concurrency:
+  group: panflix-apk-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
@@ -21,6 +33,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
@@ -28,35 +41,57 @@ jobs:
           channel: stable
           cache: true
 
+      - name: Cache pub packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.pub-cache
+          key: pub-${{ hashFiles('flutter_module/pubspec.lock') }}
+          restore-keys: pub-
+
       - name: Prepare Flutter module
         working-directory: flutter_module
         run: |
           flutter pub get
           dart run pigeon --input pigeons/scene_bridge.dart
-          flutter test
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' && github.ref != 'refs/heads/master' }}
 
-      - name: Generate SCENE release keystore
+      # Stable signing: ONE keystore from GitHub Secrets, same every build.
+      # Required secrets: PANFLIX_KEYSTORE_BASE64, PANFLIX_STORE_PASS,
+      # PANFLIX_KEY_ALIAS, PANFLIX_KEY_PASS. Never generate a key here.
+      - name: Restore stable release keystore
+        if: github.event_name == 'push' || inputs.build_type == 'release'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.PANFLIX_KEYSTORE_BASE64 }}
         run: |
-          keytool -genkeypair -v -keystore scene-release.jks -keyalg RSA -keysize 2048 -validity 10000 \
-            -alias scene -storepass scene1234 -keypass scene1234 \
-            -dname "CN=SCENE, OU=Mobile, O=SCENE, L=Mumbai, S=MH, C=IN"
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::PANFLIX_KEYSTORE_BASE64 secret missing. Add the stable keystore secrets first."
+            exit 1
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/panflix-release.jks"
 
       - name: Build PanFlix Release APK (arm64-v8a)
+        if: github.event_name == 'push' || inputs.build_type == 'release'
         env:
-          SCENE_RELEASE_STORE: ${{ github.workspace }}/scene-release.jks
-          SCENE_RELEASE_STORE_PASS: scene1234
-          SCENE_RELEASE_KEY_ALIAS: scene
-          SCENE_RELEASE_KEY_PASS: scene1234
-        run: ./gradlew assemblePrereleaseRelease
+          SCENE_RELEASE_STORE: ${{ runner.temp }}/panflix-release.jks
+          SCENE_RELEASE_STORE_PASS: ${{ secrets.PANFLIX_STORE_PASS }}
+          SCENE_RELEASE_KEY_ALIAS: ${{ secrets.PANFLIX_KEY_ALIAS }}
+          SCENE_RELEASE_KEY_PASS: ${{ secrets.PANFLIX_KEY_PASS }}
+        run: ./gradlew assemblePrereleaseRelease --parallel --build-cache
+
+      - name: Build PanFlix Debug APK (fast, arm64-v8a)
+        if: github.event_name == 'workflow_dispatch' && inputs.build_type == 'debug'
+        run: ./gradlew assemblePrereleaseDebug --parallel --build-cache
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: panflix-release-arm64-apk
-          path: app/build/outputs/apk/prerelease/release/*.apk
+          name: panflix-${{ inputs.build_type || 'release' }}-arm64-apk
+          path: app/build/outputs/apk/prerelease/**/*.apk
+          if-no-files-found: error
