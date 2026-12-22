@@ -221,17 +221,27 @@ class _BrowseScreenState extends ConsumerState<BrowseScreen> {
                             ),
                           ),
                           const Spacer(),
-                          IconButton(
-                            onPressed: () {
-                              Navigator.of(context).push(
-                                buildSearchExpandRoute(
-                                  context: context,
-                                  sections: _sections,
-                                ),
-                              );
-                            },
-                            icon: Icon(Icons.search_rounded, color: scene.ink),
-                            tooltip: 'Search',
+                          Container(
+                            width: 40,
+                            height: 40,
+                            decoration: BoxDecoration(
+                              color: scene.paperRaised,
+                              shape: BoxShape.circle,
+                              border: Border.all(color: scene.hairline),
+                            ),
+                            child: IconButton(
+                              padding: EdgeInsets.zero,
+                              onPressed: () {
+                                Navigator.of(context).push(
+                                  buildSearchExpandRoute(
+                                    context: context,
+                                    sections: _sections,
+                                  ),
+                                );
+                              },
+                              icon: Icon(Icons.search_rounded, color: scene.ink),
+                              tooltip: 'Search',
+                            ),
                           ),
                         ],
                       ),
@@ -249,8 +259,9 @@ class _BrowseScreenState extends ConsumerState<BrowseScreen> {
                       GestureDetector(
                         onTap: () {
                           Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => const SearchScreen(),
+                            buildSearchExpandRoute(
+                              context: context,
+                              sections: _sections,
                             ),
                           );
                         },

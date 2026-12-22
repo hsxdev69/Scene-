@@ -5,6 +5,7 @@ import 'package:scene_flutter_module/data/bridge/bridge_error.dart';
 import 'package:scene_flutter_module/data/bridge/scene_bridge.g.dart';
 import 'package:scene_flutter_module/data/bridge/scene_bridge_client.dart';
 import 'package:scene_flutter_module/features/login/login_screen.dart';
+import 'package:scene_flutter_module/features/search/search_screen.dart';
 import 'package:scene_flutter_module/main.dart';
 import 'package:scene_flutter_module/shared/widgets/scene_components.dart';
 
@@ -324,5 +325,33 @@ void main() {
     await gesture.up();
     await tester.pumpAndSettle();
     expect(confirmed, true);
+  });
+
+  testWidgets('Search Expand unrolls from icon, filters live, and rolls back on Cancel',
+      (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          sceneBridgeClientProvider.overrideWithValue(
+            _FakeBridgeClient(offline: false),
+          ),
+        ],
+        child: const SceneApp(),
+      ),
+    );
+    await tester.pumpAndSettle(const Duration(seconds: 4));
+
+    await tester.tap(find.byIcon(Icons.search_rounded).first);
+    await tester.pumpAndSettle();
+    expect(find.text('Search films, series, actors'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), 'Sample');
+    await tester.pump(const Duration(milliseconds: 450));
+    await tester.pumpAndSettle();
+    expect(find.text('Sample Film'), findsOneWidget);
+
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.text('Search films, series, actors'), findsNothing);
   });
 }
