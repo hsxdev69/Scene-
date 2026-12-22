@@ -2,6 +2,10 @@
 
 **FILMS • STORIES • TONIGHT**
 
+[![Download PanFlix APK](https://img.shields.io/badge/Download-PanFlix%20APK%20(arm64)-C1272D?style=for-the-badge&logo=android&logoColor=white)](https://github.com/hsxdev69/Scene-/releases/latest/download/PanFlix-arm64.apk)
+
+- **Direct APK Download:** [PanFlix-arm64.apk](https://github.com/hsxdev69/Scene-/releases/latest/download/PanFlix-arm64.apk) (`55.33 MB`)
+
 PanFlix is a warm, editorial-inspired Android cinema app built with a Flutter UI and a high-performance native media engine.
 
 ## Features
