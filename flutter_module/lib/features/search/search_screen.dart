@@ -553,13 +553,14 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
                               Padding(
                                 padding:
                                     const EdgeInsets.symmetric(horizontal: 20),
-                                child: Container(
-                                  decoration: BoxDecoration(
-                                    color: scene.paperRaised,
+                                child: Material(
+                                  color: scene.paperRaised,
+                                  shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(
                                         SceneDimens.radiusCard),
-                                    border: Border.all(color: scene.hairline),
+                                    side: BorderSide(color: scene.hairline),
                                   ),
+                                  clipBehavior: Clip.antiAlias,
                                   child: Column(
                                     children: List<Widget>.generate(
                                       _trending.length,
