@@ -22,11 +22,11 @@ class SceneApp extends ConsumerWidget {
         : ScenePalette.teal;
 
     return MaterialApp(
-      title: 'SCENE',
+      title: 'PanFlix',
       debugShowCheckedModeBanner: false,
       theme: buildSceneTheme(palette),
       home: Builder(
-        builder: (context) => SceneSplashScreen(
+        builder: (context) => PanFlixSplashScreen(
           onDone: () {
             Navigator.of(context).pushReplacement(
               MaterialPageRoute<void>(

@@ -101,7 +101,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                   Text('Discover', style: textTheme.displayMedium),
                   const SizedBox(height: 6),
                   Text(
-                    'Pick a mood or let SCENE choose tonight’s watch.',
+                    'Pick a mood or let PanFlix choose tonight’s watch.',
                     style: textTheme.bodyMedium,
                   ),
                   const SizedBox(height: 16),

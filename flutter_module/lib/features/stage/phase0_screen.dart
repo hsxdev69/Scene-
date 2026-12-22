@@ -47,12 +47,12 @@ class Phase0Screen extends StatelessWidget {
               ),
               const Spacer(),
               Text(
-                'SCENE',
+                'PanFlix',
                 style: textTheme.displayLarge,
               ),
               const SizedBox(height: SceneDimens.rowGap),
               Text(
-                'Trailer-first cinema over CloudStream Kotlin core.',
+                'Trailer-first cinema, curated for tonight.',
                 style: textTheme.bodyLarge?.copyWith(
                   color: SceneColors.creamMuted,
                 ),
@@ -70,7 +70,7 @@ class Phase0Screen extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Flutter UI + CloudStream Core',
+                      'PanFlix Core',
                       style: textTheme.titleLarge,
                     ),
                     const SizedBox(height: 8),

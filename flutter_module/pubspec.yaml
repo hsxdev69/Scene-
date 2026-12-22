@@ -1,5 +1,5 @@
 name: scene_flutter_module
-description: SCENE Flutter UI module over CloudStream Kotlin core.
+description: PanFlix Flutter UI module.
 publish_to: none
 
 version: 0.1.0+1
@@ -22,6 +22,8 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/images/panflix_splash_clean.webp
   module:
     androidX: true
     androidPackage: com.lagradost.cloudstream3.scene.flutter

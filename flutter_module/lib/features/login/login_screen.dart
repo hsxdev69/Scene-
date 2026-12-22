@@ -236,7 +236,7 @@ class _SceneAuthScreenState extends State<SceneAuthScreen>
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    'SCENE',
+                    'PanFlix',
                     style: TextStyle(
                       fontFamily: 'serif',
                       fontSize: 40 - 10 * shrink,
@@ -272,7 +272,7 @@ class _SceneAuthScreenState extends State<SceneAuthScreen>
           AnimatedSwitcher(
             duration: const Duration(milliseconds: 350),
             child: Text(
-              _isLogin ? 'Welcome back' : 'Join SCENE',
+              _isLogin ? 'Welcome back' : 'Join PanFlix',
               key: ValueKey(_isLogin),
               style: const TextStyle(
                 fontFamily: 'serif',

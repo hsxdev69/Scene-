@@ -8,7 +8,7 @@ import '../../app/theme/scene_tokens.dart';
 class SceneWordmark extends StatelessWidget {
   const SceneWordmark({
     super.key,
-    this.title = 'SCENE',
+    this.title = 'PanFlix',
     this.tagline = 'REWIND • STREAM • REPEAT',
     this.fontSize = 30,
   });

@@ -1,4 +1,4 @@
-name: Build SCENE APK
+name: Build PanFlix APK
 
 on:
   push:
@@ -47,7 +47,7 @@ jobs:
             -alias scene -storepass scene1234 -keypass scene1234 \
             -dname "CN=SCENE, OU=Mobile, O=SCENE, L=Mumbai, S=MH, C=IN"
 
-      - name: Build SCENE Prerelease Release APK (arm64-v8a)
+      - name: Build PanFlix Release APK (arm64-v8a)
         env:
           SCENE_RELEASE_STORE: ${{ github.workspace }}/scene-release.jks
           SCENE_RELEASE_STORE_PASS: scene1234
@@ -58,5 +58,5 @@ jobs:
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: scene-prerelease-release-arm64-apk
+          name: panflix-release-arm64-apk
           path: app/build/outputs/apk/prerelease/release/*.apk

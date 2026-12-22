@@ -1,9 +1,9 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <!-- Base application theme. Material3 -->
-    <style name="SceneLaunchTheme" parent="Theme.Material3.Dark.NoActionBar">
+    <style name="SceneLaunchTheme" parent="Theme.Material3.Light.NoActionBar">
         <item name="android:windowBackground">@drawable/splash_background</item>
-        <item name="android:statusBarColor">#14100C</item>
-        <item name="android:navigationBarColor">#14100C</item>
+        <item name="android:statusBarColor">#F4EDE1</item>
+        <item name="android:navigationBarColor">#F4EDE1</item>
     </style>
 
     <style name="AppTheme" parent="Theme.Material3.Dark.NoActionBar">

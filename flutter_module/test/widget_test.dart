@@ -265,7 +265,7 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(find.text('SCENE'), findsOneWidget);
+    expect(find.text('PanFlix'), findsOneWidget);
     expect(find.text('Welcome back'), findsOneWidget);
     expect(find.text('Log in'), findsOneWidget);
   });

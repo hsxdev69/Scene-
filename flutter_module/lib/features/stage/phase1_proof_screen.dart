@@ -172,7 +172,7 @@ class _Phase1ProofScreenState extends ConsumerState<Phase1ProofScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('SCENE', style: textTheme.displayMedium),
+                      Text('PanFlix', style: textTheme.displayMedium),
                       if (_statusMessage != null) ...[
                         const SizedBox(height: 8),
                         Container(

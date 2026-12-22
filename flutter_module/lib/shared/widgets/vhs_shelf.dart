@@ -206,7 +206,7 @@ class _VhsTapeCase extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     const Text(
-                      'SCENE',
+                      'PanFlix',
                       style: TextStyle(
                         color: Color(0xFFF4EDE1),
                         fontSize: 6,

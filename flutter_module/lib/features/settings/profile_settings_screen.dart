@@ -434,12 +434,12 @@ class ProfileSettingsScreen extends ConsumerWidget {
                     icon: Icons.info_outline_rounded,
                     iconBg: scene.paper,
                     iconColor: scene.ink,
-                    title: 'About SCENE',
+                    title: 'About PanFlix',
                     subtitle: 'v2.0',
                     onTap: () {
                       showAboutDialog(
                         context: context,
-                        applicationName: 'SCENE',
+                        applicationName: 'PanFlix',
                         applicationVersion: '2.0.0',
                         children: const <Widget>[
                           Text('Editorial cinema & VHS shelf.'),
