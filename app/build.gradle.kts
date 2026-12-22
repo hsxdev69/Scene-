@@ -157,8 +157,8 @@ android {
     buildTypes {
         release {
             isDebuggable = false
-            isMinifyEnabled = false
-            isShrinkResources = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             signingConfig = if (signingConfigs.names.contains("sceneRelease")) {
                 signingConfigs.getByName("sceneRelease")
             } else {
