@@ -85,6 +85,7 @@ data class CachedSourceBundle(
     val links: List<ExtractorLink>,
     val subtitles: List<SubtitleData>,
     val detail: LoadResponse? = null,
+    val uris: List<ExtractorUri> = emptyList(),
 )
 
 object SceneSourceCache {
@@ -95,6 +96,7 @@ class SceneLinkListGenerator(
     private val links: List<ExtractorLink>,
     private val subtitles: List<SubtitleData>,
     id: Int?,
+    private val uris: List<ExtractorUri> = emptyList(),
 ) : NoVideoGenerator(id) {
     override suspend fun generateLinks(
         clearCache: Boolean,
@@ -107,10 +109,13 @@ class SceneLinkListGenerator(
         for (link in links) {
             callback(link to null)
         }
+        for (uri in uris) {
+            callback(null to uri)
+        }
         for (sub in subtitles) {
             subtitleCallback(sub)
         }
-        return links.isNotEmpty()
+        return links.isNotEmpty() || uris.isNotEmpty()
     }
 }
 
@@ -329,7 +334,7 @@ class ScenePlayerActivity : AppCompatActivity() {
 
         bundle = SceneSourceCache.bundles[cacheKey]
         val currentBundle = bundle
-        if (currentBundle == null || currentBundle.links.isEmpty()) {
+        if (currentBundle == null || (currentBundle.links.isEmpty() && currentBundle.uris.isEmpty())) {
             setResult(Activity.RESULT_CANCELED)
             finish()
             return
@@ -429,13 +434,15 @@ class ScenePlayerActivity : AppCompatActivity() {
         lastPositionTickMs = -1L
         showBlobLoading(true)
 
-        val orderedLinks = buildList {
-            val safeIndex = index.coerceIn(0, sourceBundle.links.lastIndex)
-            add(sourceBundle.links[safeIndex])
-            sourceBundle.links.forEachIndexed { idx, link ->
-                if (idx != safeIndex) add(link)
+        val orderedLinks = if (sourceBundle.links.isNotEmpty()) {
+            buildList {
+                val safeIndex = index.coerceIn(0, sourceBundle.links.lastIndex)
+                add(sourceBundle.links[safeIndex])
+                sourceBundle.links.forEachIndexed { idx, link ->
+                    if (idx != safeIndex) add(link)
+                }
             }
-        }
+        } else emptyList()
 
         val fragment = GeneratorPlayer().apply {
             arguments = GeneratorPlayer.newInstance(
@@ -443,6 +450,7 @@ class ScenePlayerActivity : AppCompatActivity() {
                     links = orderedLinks,
                     subtitles = sourceBundle.subtitles,
                     id = mediaId.hashCode(),
+                    uris = sourceBundle.uris,
                 ),
                 0,
             )

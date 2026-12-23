@@ -12,9 +12,9 @@ import com.lagradost.cloudstream3.AnimeLoadResponse
 import com.lagradost.cloudstream3.MovieLoadResponse
 import com.lagradost.cloudstream3.R
 import com.lagradost.cloudstream3.TvSeriesLoadResponse
+import com.lagradost.cloudstream3.ui.player.ExtractorUri
 import com.lagradost.cloudstream3.utils.ExtractorLink
 import com.lagradost.cloudstream3.utils.ExtractorLinkType
-import com.lagradost.cloudstream3.utils.newExtractorLink
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -205,8 +205,8 @@ object PanFlixDownloadManager {
         val item = items.firstOrNull { it.optString("id") == id }
         val filePath = item?.optString("filePath").orEmpty()
         val file = File(filePath)
-        if (item == null || !file.exists() || file.length() <= 0L) {
-            onResult(Result.failure(IllegalStateException("Downloaded file not found")))
+        if (item == null || !file.exists() || file.length() < 1024L) {
+            onResult(Result.failure(IllegalStateException("Downloaded file is missing or invalid")))
             return
         }
         val title = item.optString("title", "Offline Video")
@@ -215,19 +215,18 @@ object PanFlixDownloadManager {
         val resumeMs = item.optLong("resumePositionMs", 0L)
 
         scope.launch {
-            val link = newExtractorLink(
-                source = "Offline",
+            val localUri = ExtractorUri(
+                uri = Uri.fromFile(file),
                 name = title,
-                url = Uri.fromFile(file).toString(),
-                type = ExtractorLinkType.VIDEO,
             )
             val cacheKey = "offline_${id}_${System.currentTimeMillis()}"
             SceneSourceCache.bundles[cacheKey] = CachedSourceBundle(
                 mediaId = mediaId,
                 episodeId = episodeId,
-                links = listOf(link),
+                links = emptyList(),
                 subtitles = emptyList(),
                 detail = null,
+                uris = listOf(localUri),
             )
             val intent = Intent(activity, ScenePlayerActivity::class.java).apply {
                 putExtra(ScenePlayerActivity.EXTRA_CACHE_KEY, cacheKey)
@@ -276,6 +275,10 @@ object PanFlixDownloadManager {
                     }
                     val append = resp.code == 206 && existingBytes > 0L
                     val body = resp.body ?: throw IllegalStateException("Empty response")
+                    val contentType = body.contentType()?.toString()?.lowercase().orEmpty()
+                    if (contentType.contains("mpegurl") || contentType.contains("text/html")) {
+                        throw IllegalStateException("Stream is not a direct video file ($contentType)")
+                    }
                     val contentLen = body.contentLength()
                     val totalBytes = if (contentLen > 0L) {
                         if (append) existingBytes + contentLen else contentLen
@@ -418,7 +421,7 @@ object PanFlixDownloadManager {
             }
         }
 
-        return pickBestLink(primaryLinks, allowHlsFallback = true)
+        return null
     }
 
     private fun updateProgress(
