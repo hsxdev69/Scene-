@@ -73,6 +73,105 @@ class ProfileSettingsScreen extends ConsumerWidget {
     );
   }
 
+  Future<void> _pickAvatar(BuildContext context, WidgetRef ref) async {
+    final scene = context.scene;
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: scene.paperRaised,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(SceneDimens.radiusSheetTop),
+        ),
+      ),
+      builder: (ctx) => Consumer(
+        builder: (ctx, modalRef, _) {
+          final currentId = modalRef.watch(selectedAvatarIdProvider);
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  'Choose Avatar',
+                  style: TextStyle(
+                    fontFamily: 'serif',
+                    fontSize: 22,
+                    fontWeight: FontWeight.w700,
+                    color: scene.ink,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Pick your PanFlix panda.',
+                  style: TextStyle(fontSize: 13, color: scene.inkMuted),
+                ),
+                const SizedBox(height: 18),
+                Wrap(
+                  spacing: 14,
+                  runSpacing: 14,
+                  alignment: WrapAlignment.start,
+                  children: kPanFlixAvatars.map((av) {
+                    final selected = av.id == currentId;
+                    return GestureDetector(
+                      onTap: () {
+                        modalRef
+                            .read(selectedAvatarIdProvider.notifier)
+                            .selectAvatar(av.id);
+                        Navigator.of(ctx).pop();
+                      },
+                      child: SizedBox(
+                        width: 64,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            Container(
+                              width: 60,
+                              height: 60,
+                              padding: const EdgeInsets.all(2),
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: selected
+                                      ? scene.cinemaRed
+                                      : scene.hairline,
+                                  width: selected ? 2.5 : 1.2,
+                                ),
+                              ),
+                              child: ClipOval(
+                                child: Image.asset(
+                                  av.assetPath,
+                                  fit: BoxFit.cover,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              av.label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: selected
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
+                                color: selected ? scene.cinemaRed : scene.inkMuted,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   Future<void> _pickAppearance(BuildContext context, WidgetRef ref) async {
     final current = ref.read(appearanceProvider);
     final scene = context.scene;
@@ -195,9 +294,8 @@ class ProfileSettingsScreen extends ConsumerWidget {
     final subtitles = ref.watch(subtitlePrefProvider);
     final audioLang = ref.watch(preferredAudioLanguageProvider);
     final notifications = ref.watch(notificationsEnabledProvider);
-
-    final initial =
-        profile.name.trim().isNotEmpty ? profile.name.trim()[0].toUpperCase() : 'S';
+    final avatarId = ref.watch(selectedAvatarIdProvider);
+    final avatar = panFlixAvatarById(avatarId);
 
     return Scaffold(
       backgroundColor: scene.paper,
@@ -239,22 +337,47 @@ class ProfileSettingsScreen extends ConsumerWidget {
               ),
               child: Row(
                 children: <Widget>[
-                  Container(
-                    width: 54,
-                    height: 54,
-                    decoration: BoxDecoration(
-                      color: scene.cinemaRed,
-                      shape: BoxShape.circle,
-                    ),
-                    alignment: Alignment.center,
-                    child: Text(
-                      initial,
-                      style: const TextStyle(
-                        fontFamily: 'serif',
-                        fontSize: 24,
-                        fontWeight: FontWeight.w800,
-                        color: Colors.white,
-                      ),
+                  GestureDetector(
+                    onTap: () => _pickAvatar(context, ref),
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        Container(
+                          width: 56,
+                          height: 56,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: scene.paper,
+                            border: Border.all(color: scene.cinemaRed, width: 2),
+                          ),
+                          clipBehavior: Clip.antiAlias,
+                          child: Image.asset(
+                            avatar.assetPath,
+                            fit: BoxFit.cover,
+                          ),
+                        ),
+                        Positioned(
+                          right: -2,
+                          bottom: -2,
+                          child: Container(
+                            width: 20,
+                            height: 20,
+                            decoration: BoxDecoration(
+                              color: scene.cinemaRed,
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: scene.paperRaised,
+                                width: 1.5,
+                              ),
+                            ),
+                            child: const Icon(
+                              Icons.edit_rounded,
+                              size: 11,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                   const SizedBox(width: 14),

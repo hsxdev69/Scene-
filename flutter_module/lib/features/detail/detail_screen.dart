@@ -8,6 +8,7 @@ import '../../data/bridge/scene_bridge.g.dart';
 import '../../data/bridge/scene_bridge_client.dart';
 import '../../data/catalogue/catalogue_repository.dart';
 import '../../shared/widgets/log_sheet.dart';
+import '../../shared/widgets/scene_blob_loading.dart';
 import '../../shared/widgets/scene_components.dart';
 import '../../shared/widgets/scene_poster.dart';
 import '../person/person_screen.dart';
@@ -119,29 +120,43 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
         _openSourcePicker(episodeId: episodeId);
         return;
       }
-      final picked = selectPreferredSource(
+      final sorted = sortPreferredSources(
         sources,
         preferredLang: preferredLang,
         qualityCap: qualityCap,
       );
-      if (picked.fallbackToast != null && mounted) {
+      final bestLang = detectClientLanguage(sorted.first);
+      if (preferredLang == 'Hindi' && bestLang != 'Hindi' && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             backgroundColor: context.scene.ink,
             content: Text(
-              picked.fallbackToast!,
+              'Hindi not available — playing $bestLang',
               style: TextStyle(color: context.scene.paper),
             ),
           ),
         );
       }
-      final result = await bridge.play(
-        widget.item.id,
-        episodeId: episodeId,
-        sourceId: picked.source.id,
-        resumePositionMs: resumeEntry?.positionMs,
-      );
+      PlaybackResult? result;
+      for (final candidate in sorted) {
+        try {
+          result = await bridge.play(
+            widget.item.id,
+            episodeId: episodeId,
+            sourceId: candidate.id,
+            resumePositionMs: resumeEntry?.positionMs,
+          );
+          break;
+        } on BridgeError {
+          // Try next ranked source before falling back to the stream sheet.
+        }
+      }
       if (!mounted) return;
+      if (result == null) {
+        setState(() => _resolvingPlay = false);
+        _openSourcePicker(episodeId: episodeId);
+        return;
+      }
       _recordPlaybackResult(item, result);
     } on BridgeError catch (_) {
       if (mounted) _openSourcePicker(episodeId: episodeId);
@@ -202,7 +217,9 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
 
     return Scaffold(
       backgroundColor: p.paper,
-      body: CustomScrollView(
+      body: Stack(
+        children: [
+          CustomScrollView(
         slivers: [
           SliverToBoxAdapter(
             child: Stack(
@@ -676,7 +693,8 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
                             ? ep.title!
                             : 'Episode ${epNum ?? ""}';
                         return InkWell(
-                          onTap: () => _openSourcePicker(episodeId: ep.id),
+                          onTap: () =>
+                              _playWithPreferredLanguage(episodeId: ep.id),
                           child: Container(
                             margin: const EdgeInsets.only(bottom: 10),
                             padding: const EdgeInsets.all(12),
@@ -775,6 +793,16 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
               ),
             ),
           ),
+        ],
+      ),
+          if (_resolvingPlay)
+            Positioned.fill(
+              child: Container(
+                color: Colors.black.withValues(alpha: 0.78),
+                alignment: Alignment.center,
+                child: const SceneBlobLoading(size: 25),
+              ),
+            ),
         ],
       ),
     );

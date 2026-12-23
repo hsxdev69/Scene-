@@ -35,8 +35,9 @@ class _PersonScreenState extends ConsumerState<PersonScreen> {
       _error = null;
     });
     try {
-      final items =
-          await ref.read(catalogueRepositoryProvider).search(widget.actor.name);
+      final items = await ref
+          .read(catalogueRepositoryProvider)
+          .searchActorFilmography(widget.actor.name);
       if (!mounted) return;
       setState(() {
         _results = items;
@@ -130,11 +131,56 @@ class _PersonScreenState extends ConsumerState<PersonScreen> {
               ),
             )
           else if (_results.isEmpty)
-            const SliverFillRemaining(
+            SliverFillRemaining(
               hasScrollBody: false,
-              child: SceneEmptyState(
-                icon: Icons.movie_outlined,
-                title: 'No matching titles found.',
+              child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 96,
+                        height: 96,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: p.paperRaised,
+                          border: Border.all(color: p.hairline, width: 1.5),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: Image.asset(
+                          'assets/avatars/avatar_male_1_popcorn.webp',
+                          fit: BoxFit.cover,
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        'No titles found for "${widget.actor.name}"',
+                        textAlign: TextAlign.center,
+                        style: textTheme.titleMedium?.copyWith(color: p.ink),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'No installed extension returned filmography results.',
+                        textAlign: TextAlign.center,
+                        style: textTheme.bodySmall?.copyWith(color: p.inkMuted),
+                      ),
+                      const SizedBox(height: 16),
+                      OutlinedButton.icon(
+                        onPressed: _loadMore,
+                        icon: Icon(Icons.refresh_rounded, color: p.cinemaRed),
+                        label: Text(
+                          'Retry',
+                          style: TextStyle(color: p.cinemaRed),
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          side: BorderSide(color: p.hairline),
+                          backgroundColor: p.paperRaised,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
             )
           else
@@ -146,7 +192,7 @@ class _PersonScreenState extends ConsumerState<PersonScreen> {
                 delegate: SliverChildBuilderDelegate(
                   (ctx, idx) {
                     final item = _results[idx];
-                    return PosterCard(
+                    return _FilmographyCard(
                       item: item,
                       onTap: () => Navigator.of(context).push(
                         MaterialPageRoute<void>(
@@ -159,12 +205,71 @@ class _PersonScreenState extends ConsumerState<PersonScreen> {
                 ),
                 gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: 3,
-                  childAspectRatio: 0.58,
+                  childAspectRatio: 0.54,
                   crossAxisSpacing: 12,
                   mainAxisSpacing: 14,
                 ),
               ),
             ),
+        ],
+      ),
+    );
+  }
+}
+
+class _FilmographyCard extends StatelessWidget {
+  const _FilmographyCard({required this.item, required this.onTap});
+
+  final MediaItem item;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.scene;
+    final parts = <String>[
+      if (item.year != null) '${item.year}',
+      if (item.score != null && item.score! > 0)
+        '★ ${item.score!.toStringAsFixed(1)}',
+    ];
+    final sub = parts.isNotEmpty ? parts.join(' • ') : item.type.name;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(SceneDimens.radiusPoster),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Container(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(SceneDimens.radiusPoster),
+                boxShadow: const [SceneDimens.warmShadow],
+              ),
+              child: ScenePoster(item: item),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            item.title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontFamily: 'serif',
+              color: p.ink,
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            sub,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: p.inkMuted,
+              fontSize: 11,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
         ],
       ),
     );

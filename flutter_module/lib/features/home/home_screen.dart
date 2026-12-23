@@ -43,7 +43,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final excluded = ref.watch(stageExcludedProvider);
     final myList = ref.watch(myListProvider);
     final continueList = ref.watch(continueWatchingProvider);
-    final profile = ref.watch(userProfileProvider);
+    final avatar = panFlixAvatarById(ref.watch(selectedAvatarIdProvider));
 
     final shelfItems = repo.buildStageQueue(
       widget.sections,
@@ -108,20 +108,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                             width: 40,
                             height: 40,
                             decoration: BoxDecoration(
-                              color: p.cinemaRed,
+                              color: p.paperRaised,
                               shape: BoxShape.circle,
-                              border: Border.all(color: p.hairline, width: 1.5),
+                              border: Border.all(color: p.cinemaRed, width: 1.5),
                             ),
-                            alignment: Alignment.center,
-                            child: Text(
-                              profile.name.isNotEmpty
-                                  ? profile.name[0].toUpperCase()
-                                  : 'H',
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w700,
-                                fontSize: 16,
-                              ),
+                            clipBehavior: Clip.antiAlias,
+                            child: Image.asset(
+                              avatar.assetPath,
+                              fit: BoxFit.cover,
                             ),
                           ),
                         ),

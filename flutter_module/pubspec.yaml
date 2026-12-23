@@ -24,6 +24,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/images/panflix_splash_clean.webp
+    - assets/avatars/
   module:
     androidX: true
     androidPackage: com.lagradost.cloudstream3.scene.flutter

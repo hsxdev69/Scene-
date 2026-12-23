@@ -226,6 +226,104 @@ class CatalogueRepository {
     return deduped;
   }
 
+  /// Builds actor name variations (original, without Jr./Sr./II/III, and without middle name).
+  List<String> buildActorNameVariants(String name) {
+    final trimmed = name.trim().replaceAll(RegExp(r'\s+'), ' ');
+    if (trimmed.isEmpty) return const [];
+    final variants = <String>[trimmed];
+
+    final noSuffix = trimmed
+        .replaceAll(RegExp(r',?\s+\b(jr|sr|ii|iii|iv)\.?$', caseSensitive: false), '')
+        .trim();
+    if (noSuffix.isNotEmpty && !variants.contains(noSuffix)) {
+      variants.add(noSuffix);
+    }
+
+    final parts = noSuffix.split(' ').where((w) => w.isNotEmpty).toList();
+    if (parts.length >= 3) {
+      final firstLast = '${parts.first} ${parts.last}';
+      if (!variants.contains(firstLast)) {
+        variants.add(firstLast);
+      }
+    }
+    return variants;
+  }
+
+  /// Searches across all installed providers for an actor's filmography using
+  /// name variations, deduplicates, and sorts newest-first by year.
+  Future<List<MediaItem>> searchActorFilmography(String actorName) async {
+    final variants = buildActorNameVariants(actorName);
+    if (variants.isEmpty) return const [];
+
+    final collected = <MediaItem>[];
+
+    // 1. Check cached details whose cast includes this actor.
+    final normVariants = variants.map(_normalize).toSet();
+    for (final entry in _detailCache.values) {
+      final detail = entry.value;
+      final matchesCast = detail.cast.any(
+        (c) => normVariants.contains(_normalize(c.name)),
+      );
+      if (matchesCast) {
+        collected.add(detail.item);
+      }
+    }
+
+    // 2. Query all installed providers across name variations.
+    List<ProviderInfo> providers = const [];
+    try {
+      providers = await _bridge.listProviders();
+    } catch (_) {}
+
+    final futures = <Future<List<MediaItem>>>[];
+    if (providers.isNotEmpty) {
+      for (final provider in providers) {
+        for (final variant in variants) {
+          futures.add(
+            _bridge
+                .search(variant, providerId: provider.id)
+                .catchError((_) => const <MediaItem>[]),
+          );
+        }
+      }
+    } else {
+      for (final variant in variants) {
+        futures.add(
+          _bridge.search(variant).catchError((_) => const <MediaItem>[]),
+        );
+      }
+    }
+
+    final batches = await Future.wait(futures);
+    for (final batch in batches) {
+      collected.addAll(batch);
+    }
+
+    // 3. Deduplicate keeping richest metadata, then sort newest year first.
+    final byKey = <String, MediaItem>{};
+    for (final item in collected) {
+      final key =
+          '${_normalize(item.title)}::${item.year ?? 0}::${item.type.name}';
+      final existing = byKey[key];
+      if (existing == null || _metadataScore(item) > _metadataScore(existing)) {
+        byKey[key] = item;
+      }
+    }
+
+    final results = byKey.values.toList()
+      ..sort((a, b) {
+        final yearCmp = (b.year ?? 0).compareTo(a.year ?? 0);
+        if (yearCmp != 0) return yearCmp;
+        final scoreCmp = (b.score ?? 0).compareTo(a.score ?? 0);
+        if (scoreCmp != 0) return scoreCmp;
+        final aPoster = (a.posterUrl?.isNotEmpty ?? false) ? 1 : 0;
+        final bPoster = (b.posterUrl?.isNotEmpty ?? false) ? 1 : 0;
+        return bPoster.compareTo(aPoster);
+      });
+
+    return results;
+  }
+
   List<MediaItem> dedupeAndRank(List<MediaItem> items, {String query = ''}) {
     final normQuery = _normalize(query);
     final byKey = <String, MediaItem>{};
@@ -282,6 +380,84 @@ final userProfileProvider = StateProvider<UserProfile>(
     isGuest: true,
   ),
 );
+class PanFlixAvatar {
+  const PanFlixAvatar({
+    required this.id,
+    required this.label,
+    required this.assetPath,
+  });
+
+  final String id;
+  final String label;
+  final String assetPath;
+}
+
+const List<PanFlixAvatar> kPanFlixAvatars = <PanFlixAvatar>[
+  PanFlixAvatar(
+    id: 'male_popcorn',
+    label: 'Popcorn',
+    assetPath: 'assets/avatars/avatar_male_1_popcorn.webp',
+  ),
+  PanFlixAvatar(
+    id: 'male_3d',
+    label: '3D Glasses',
+    assetPath: 'assets/avatars/avatar_male_2_3d.webp',
+  ),
+  PanFlixAvatar(
+    id: 'male_director',
+    label: 'Director',
+    assetPath: 'assets/avatars/avatar_male_3_director.webp',
+  ),
+  PanFlixAvatar(
+    id: 'female_bow',
+    label: 'Bow',
+    assetPath: 'assets/avatars/avatar_female_1_bow.webp',
+  ),
+  PanFlixAvatar(
+    id: 'female_flower',
+    label: 'Flower',
+    assetPath: 'assets/avatars/avatar_female_2_flower.webp',
+  ),
+];
+
+PanFlixAvatar panFlixAvatarById(String id) {
+  for (final avatar in kPanFlixAvatars) {
+    if (avatar.id == id) return avatar;
+  }
+  return kPanFlixAvatars.first;
+}
+
+class AvatarNotifier extends StateNotifier<String> {
+  AvatarNotifier(this._bridge) : super(kPanFlixAvatars.first.id) {
+    _load();
+  }
+
+  static const String _cacheKey = 'panflix_profile_avatar_v1';
+  final SceneBridgeClient _bridge;
+
+  Future<void> _load() async {
+    try {
+      final saved = await _bridge.readCache(_cacheKey);
+      if (saved != null &&
+          kPanFlixAvatars.any((avatar) => avatar.id == saved)) {
+        state = saved;
+      }
+    } catch (_) {}
+  }
+
+  Future<void> selectAvatar(String id) async {
+    state = id;
+    try {
+      await _bridge.writeCache(_cacheKey, id);
+    } catch (_) {}
+  }
+}
+
+final selectedAvatarIdProvider =
+    StateNotifierProvider<AvatarNotifier, String>(
+  (ref) => AvatarNotifier(ref.watch(sceneBridgeClientProvider)),
+);
+
 final notificationsEnabledProvider = StateProvider<bool>((ref) => true);
 final playbackQualityProvider = StateProvider<String>((ref) => 'Auto • Best Available');
 final subtitlePrefProvider = StateProvider<String>((ref) => 'English');
@@ -312,7 +488,7 @@ String detectClientLanguage(StreamSource s) {
   return 'Other';
 }
 
-({StreamSource source, String? fallbackToast}) selectPreferredSource(
+List<StreamSource> sortPreferredSources(
   List<StreamSource> sources, {
   String preferredLang = 'Hindi',
   String? qualityCap,
@@ -326,16 +502,41 @@ String detectClientLanguage(StreamSource s) {
     return rank <= capRank ? rank : (capRank - (rank - capRank) ~/ 10);
   }
 
-  final sorted = List<StreamSource>.from(sources)
+  int speedHintOf(StreamSource s) {
+    final text = s.name.toLowerCase();
+    var bonus = 0;
+    if (text.contains('recommend') || text.contains('fast') || text.contains('direct')) {
+      bonus += 2;
+    }
+    if (text.contains('hls') || text.contains('m3u8') || text.contains('mp4')) {
+      bonus += 1;
+    }
+    return bonus;
+  }
+
+  return List<StreamSource>.from(sources)
     ..sort((a, b) {
       final langA = detectClientLanguage(a);
       final langB = detectClientLanguage(b);
       final prefA = langA == preferredLang ? 0 : (langA == 'Hindi' ? 1 : (langA == 'English' ? 2 : 3));
       final prefB = langB == preferredLang ? 0 : (langB == 'Hindi' ? 1 : (langB == 'English' ? 2 : 3));
       if (prefA != prefB) return prefA.compareTo(prefB);
-      return scoreOf(b).compareTo(scoreOf(a));
+      final qCmp = scoreOf(b).compareTo(scoreOf(a));
+      if (qCmp != 0) return qCmp;
+      return speedHintOf(b).compareTo(speedHintOf(a));
     });
+}
 
+({StreamSource source, String? fallbackToast}) selectPreferredSource(
+  List<StreamSource> sources, {
+  String preferredLang = 'Hindi',
+  String? qualityCap,
+}) {
+  final sorted = sortPreferredSources(
+    sources,
+    preferredLang: preferredLang,
+    qualityCap: qualityCap,
+  );
   final best = sorted.first;
   final bestLang = detectClientLanguage(best);
   String? toast;

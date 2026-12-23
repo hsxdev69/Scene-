@@ -354,4 +354,26 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Search films, series, actors'), findsNothing);
   });
+
+  test('Actor name variants, source priority, and 5 panda avatars', () {
+    final repo = CatalogueRepository(_FakeBridgeClient(offline: false));
+    expect(
+      repo.buildActorNameVariants('Robert Downey Jr.'),
+      equals(['Robert Downey Jr.', 'Robert Downey']),
+    );
+    expect(
+      repo.buildActorNameVariants('Priyanka Chopra Jonas'),
+      equals(['Priyanka Chopra Jonas', 'Priyanka Jonas']),
+    );
+
+    final sorted = sortPreferredSources([
+      StreamSource(id: 'en_4k', name: 'English 4K', quality: '2160p', language: 'English'),
+      StreamSource(id: 'hi_720', name: 'Hindi 720p', quality: '720p', language: 'Hindi'),
+      StreamSource(id: 'hi_1080', name: 'Hindi Fast 1080p', quality: '1080p', language: 'Hindi'),
+    ]);
+    expect(sorted.first.id, equals('hi_1080'));
+
+    expect(kPanFlixAvatars.length, equals(5));
+    expect(kPanFlixAvatars.first.id, equals('male_popcorn'));
+  });
 }
