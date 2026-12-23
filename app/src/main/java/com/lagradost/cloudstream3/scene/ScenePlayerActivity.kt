@@ -1566,7 +1566,7 @@ class ScenePlayerActivity : AppCompatActivity() {
                     for (q in variants) {
                         val res = runCatching { api.search(q) }.getOrNull().orEmpty()
                         for (item in res) {
-                            val key = "${item.name.lowercase().trim()}::${item.type.name}"
+                            val key = "${item.name.lowercase().trim()}::${item.type?.name.orEmpty()}"
                             found.putIfAbsent(key, item)
                         }
                     }
