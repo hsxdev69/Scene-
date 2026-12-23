@@ -53,6 +53,7 @@ import com.lagradost.cloudstream3.AnimeLoadResponse
 import com.lagradost.cloudstream3.CommonActivity
 import com.lagradost.cloudstream3.Episode
 import com.lagradost.cloudstream3.LoadResponse
+import com.lagradost.cloudstream3.MovieLoadResponse
 import com.lagradost.cloudstream3.R
 import com.lagradost.cloudstream3.SearchResponse
 import com.lagradost.cloudstream3.TvSeriesLoadResponse
@@ -1297,11 +1298,11 @@ class ScenePlayerActivity : AppCompatActivity() {
             )
         }
 
-        val castNames = detail?.actors
-            ?.mapNotNull { it.actor.name.trim().takeIf { n -> n.isNotEmpty() } }
-            ?.take(8)
+        val castList = detail?.actors
+            ?.filter { it.actor.name.isNotBlank() }
+            ?.take(12)
             .orEmpty()
-        if (castNames.isNotEmpty()) {
+        if (castList.isNotEmpty()) {
             portraitContent.addView(
                 TextView(this).apply {
                     text = "Cast"
@@ -1309,16 +1310,72 @@ class ScenePlayerActivity : AppCompatActivity() {
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
                     typeface = Typeface.SERIF
                     setTypeface(typeface, Typeface.BOLD)
-                    setPadding(0, dp(16), 0, dp(4))
+                    setPadding(0, dp(16), 0, dp(10))
                 },
             )
-            portraitContent.addView(
-                TextView(this).apply {
-                    text = castNames.joinToString(" • ")
-                    setTextColor(COLOR_INK_MUTED)
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-                },
-            )
+            val castScroll = HorizontalScrollView(this).apply {
+                isHorizontalScrollBarEnabled = false
+            }
+            val castRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+            }
+            castList.forEach { actorData ->
+                val actorName = actorData.actor.name.trim()
+                val itemCol = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER_HORIZONTAL
+                    layoutParams = LinearLayout.LayoutParams(dp(76), ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                        marginEnd = dp(12)
+                    }
+                    setOnClickListener { openActorFilmographySheet(actorName) }
+                }
+                val avatarBox = FrameLayout(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(dp(56), dp(56))
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL
+                        setColor(COLOR_PAPER_RAISED)
+                        setStroke(dp(1), COLOR_HAIRLINE)
+                    }
+                    clipToOutline = true
+                }
+                avatarBox.addView(
+                    TextView(this).apply {
+                        text = actorName.firstOrNull()?.uppercaseChar()?.toString() ?: "?"
+                        setTextColor(COLOR_RED)
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
+                        typeface = Typeface.SERIF
+                        setTypeface(typeface, Typeface.BOLD)
+                        gravity = Gravity.CENTER
+                    },
+                    FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
+                )
+                val imgUrl = actorData.actor.image
+                if (!imgUrl.isNullOrBlank()) {
+                    val img = ImageView(this).apply {
+                        scaleType = ImageView.ScaleType.CENTER_CROP
+                    }
+                    img.load(imgUrl)
+                    avatarBox.addView(
+                        img,
+                        FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
+                    )
+                }
+                itemCol.addView(avatarBox)
+                itemCol.addView(
+                    TextView(this).apply {
+                        text = actorName
+                        setTextColor(COLOR_INK)
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                        gravity = Gravity.CENTER
+                        maxLines = 2
+                        ellipsize = TextUtils.TruncateAt.END
+                        setPadding(0, dp(5), 0, 0)
+                    },
+                )
+                castRow.addView(itemCol)
+            }
+            castScroll.addView(castRow)
+            portraitContent.addView(castScroll)
         }
     }
 
@@ -1456,9 +1513,86 @@ class ScenePlayerActivity : AppCompatActivity() {
         dialog.show()
     }
 
+    private fun openActorFilmographySheet(actorName: String) {
+        val dialog = BottomSheetDialog(this)
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(16), dp(20), dp(24))
+            background = GradientDrawable().apply {
+                setColor(COLOR_PAPER)
+                cornerRadii = floatArrayOf(
+                    dp(24).toFloat(), dp(24).toFloat(),
+                    dp(24).toFloat(), dp(24).toFloat(),
+                    0f, 0f, 0f, 0f,
+                )
+            }
+        }
+        root.addView(
+            TextView(this).apply {
+                text = actorName
+                setTextColor(COLOR_INK)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
+                typeface = Typeface.SERIF
+                setTypeface(typeface, Typeface.BOLD)
+            },
+        )
+        val statusView = TextView(this).apply {
+            text = "Searching all extensions…"
+            setTextColor(COLOR_INK_MUTED)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setPadding(0, dp(6), 0, dp(12))
+        }
+        root.addView(statusView)
+        val scroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        scroll.addView(row)
+        root.addView(scroll)
+        dialog.setContentView(root)
+        dialog.show()
+
+        activityScope.launch {
+            val variants = linkedSetOf(actorName.trim()).apply {
+                val noSuffix = actorName.trim()
+                    .replace(Regex(",?\\s+\\b(jr|sr|ii|iii|iv)\\.?$", RegexOption.IGNORE_CASE), "")
+                    .trim()
+                if (noSuffix.isNotEmpty()) add(noSuffix)
+                val parts = noSuffix.split(Regex("\\s+")).filter { it.isNotEmpty() }
+                if (parts.size >= 3) add("${parts.first()} ${parts.last()}")
+            }
+            val found = linkedMapOf<String, SearchResponse>()
+            withContext(Dispatchers.IO) {
+                val apis = APIHolder.apis
+                for (api in apis) {
+                    for (q in variants) {
+                        val res = runCatching { api.search(q) }.getOrNull().orEmpty()
+                        for (item in res) {
+                            val key = "${item.name.lowercase().trim()}::${item.type.name}"
+                            found.putIfAbsent(key, item)
+                        }
+                    }
+                }
+            }
+            val list = found.values.toList()
+            if (list.isEmpty()) {
+                statusView.text = "No titles found across installed extensions."
+            } else {
+                statusView.text = "${list.size} titles found"
+                list.take(25).forEach { item ->
+                    val card = buildRecommendationPosterCard(item)
+                    card.setOnClickListener {
+                        dialog.dismiss()
+                        loadAndPlayRecommendation(item)
+                    }
+                    row.addView(card)
+                }
+            }
+        }
+    }
+
     private fun loadAndPlayRecommendation(rec: SearchResponse) {
-        val apiName = bundle?.detail?.apiName ?: rec.apiName
-        val api = APIHolder.getApiFromNameNull(apiName) ?: return
+        val api = APIHolder.getApiFromNameNull(rec.apiName)
+            ?: APIHolder.getApiFromNameNull(bundle?.detail?.apiName)
+            ?: return
         Toast.makeText(this, "Loading ${rec.name}…", Toast.LENGTH_SHORT).show()
         activityScope.launch {
             val loaded = withContext(Dispatchers.IO) { runCatching { api.load(rec.url) }.getOrNull() }
@@ -1467,6 +1601,7 @@ class ScenePlayerActivity : AppCompatActivity() {
                 return@launch
             }
             val dataUrl = when (loaded) {
+                is MovieLoadResponse -> loaded.dataUrl.takeIf { it.isNotBlank() } ?: loaded.url
                 is TvSeriesLoadResponse -> loaded.episodes.firstOrNull()?.data
                 is AnimeLoadResponse -> loaded.episodes.values.flatten().firstOrNull()?.data
                 else -> loaded.url
@@ -1483,15 +1618,43 @@ class ScenePlayerActivity : AppCompatActivity() {
                         callback = { links.add(it) },
                     )
                 }
+                if (links.isEmpty() && dataUrl != loaded.url) {
+                    runCatching {
+                        api.loadLinks(
+                            data = loaded.url,
+                            isCasting = false,
+                            subtitleCallback = { subs.add(PlayerSubtitleHelper.getSubtitleData(it)) },
+                            callback = { links.add(it) },
+                        )
+                    }
+                }
             }
             if (links.isEmpty()) {
                 Toast.makeText(this@ScenePlayerActivity, "No streams found", Toast.LENGTH_SHORT).show()
                 return@launch
             }
+            val sortedLinks = links.sortedWith(
+                compareBy<ExtractorLink> {
+                    val text = "${it.name} ${it.source}".lowercase()
+                    when {
+                        Regex("\\b(hindi|hin)\\b|dual[\\s_-]*audio").containsMatchIn(text) -> 0
+                        Regex("\\b(english|eng)\\b").containsMatchIn(text) -> 1
+                        else -> 2
+                    }
+                }.thenByDescending { it.quality },
+            )
+            val bestText = "${sortedLinks.first().name} ${sortedLinks.first().source}".lowercase()
+            if (!Regex("\\b(hindi|hin)\\b|dual[\\s_-]*audio").containsMatchIn(bestText)) {
+                Toast.makeText(
+                    this@ScenePlayerActivity,
+                    "Hindi not available, playing ${sortedLinks.first().name}",
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
             val newBundle = CachedSourceBundle(
                 mediaId = "${api.name}::${rec.url}",
                 episodeId = dataUrl,
-                links = links,
+                links = sortedLinks,
                 subtitles = subs,
                 detail = loaded,
             )

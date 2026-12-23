@@ -170,8 +170,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
       ].take(10).toList();
     });
     try {
-      final items =
-          await ref.read(catalogueRepositoryProvider).search(trimmed);
+      final items = await ref
+          .read(catalogueRepositoryProvider)
+          .searchAllProviders(trimmed);
       if (!mounted) return;
       setState(() {
         _results = items;

@@ -226,6 +226,62 @@ class CatalogueRepository {
     return deduped;
   }
 
+  /// Searches across ALL installed providers, aggregates results, deduplicates,
+  /// and ranks exact title matches first.
+  Future<List<MediaItem>> searchAllProviders(String query) async {
+    final trimmed = query.trim();
+    final key = 'all::${_normalize(trimmed)}';
+    if (_normalize(trimmed).isEmpty) return const [];
+    final cached = _searchCache[key];
+    if (cached != null) return cached;
+
+    List<ProviderInfo> providers = const [];
+    try {
+      providers = await _bridge.listProviders();
+    } catch (_) {}
+
+    final collected = <MediaItem>[];
+    if (providers.isNotEmpty) {
+      final batches = await Future.wait(
+        providers.map(
+          (p) => _bridge
+              .search(trimmed, providerId: p.id)
+              .catchError((_) => const <MediaItem>[]),
+        ),
+      );
+      for (final b in batches) {
+        collected.addAll(b);
+      }
+    }
+    if (collected.isEmpty) {
+      try {
+        collected.addAll(await _bridge.search(trimmed));
+      } catch (_) {}
+    }
+
+    final deduped = dedupeAndRank(collected, query: trimmed);
+    _searchCache[key] = deduped;
+    return deduped;
+  }
+
+  /// Loads a specific page across all installed providers for endless scroll.
+  Future<List<HomeSection>> loadMoreHomePage(int page) async {
+    final providers = await _bridge.listProviders();
+    final out = <HomeSection>[];
+    final batches = await Future.wait(
+      providers.map(
+        (p) => _bridge
+            .getHomeSections(p.id, page: page)
+            .then((r) => r.sections)
+            .catchError((_) => const <HomeSection>[]),
+      ),
+    );
+    for (final s in batches) {
+      out.addAll(s);
+    }
+    return out;
+  }
+
   /// Builds actor name variations (original, without Jr./Sr./II/III, and without middle name).
   List<String> buildActorNameVariants(String name) {
     final trimmed = name.trim().replaceAll(RegExp(r'\s+'), ' ');

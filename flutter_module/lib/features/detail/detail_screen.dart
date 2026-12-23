@@ -7,6 +7,7 @@ import '../../data/bridge/bridge_error.dart';
 import '../../data/bridge/scene_bridge.g.dart';
 import '../../data/bridge/scene_bridge_client.dart';
 import '../../data/catalogue/catalogue_repository.dart';
+import '../../data/downloads/download_repository.dart';
 import '../../shared/widgets/log_sheet.dart';
 import '../../shared/widgets/scene_blob_loading.dart';
 import '../../shared/widgets/scene_components.dart';
@@ -431,21 +432,71 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
                         ),
                       ),
                       const SizedBox(width: 8),
-                      _LabeledCircleBtn(
-                        key: _sourcesBtnKey,
-                        icon: Icons.layers_outlined,
-                        label: 'Sources',
-                        onTap: _loading
-                            ? () {}
-                            : () {
-                                final firstEpId = detail != null &&
-                                        detail.seasons.isNotEmpty &&
-                                        detail.seasons.first.episodes
-                                            .isNotEmpty
-                                    ? detail.seasons.first.episodes.first.id
-                                    : null;
-                                _openSourcePicker(episodeId: firstEpId);
-                              },
+                      Consumer(
+                        builder: (ctx, dRef, _) {
+                          final firstEp = detail != null &&
+                                  detail.seasons.isNotEmpty &&
+                                  detail.seasons.first.episodes.isNotEmpty
+                              ? detail.seasons.first.episodes.first
+                              : null;
+                          final downloads = dRef.watch(downloadsProvider);
+                          final rec = downloads
+                              .where((d) =>
+                                  d.mediaId == item.id &&
+                                  (firstEp == null || d.episodeId == firstEp.id))
+                              .firstOrNull;
+                          final isDone = rec?.isCompleted ?? false;
+                          final isBusy = rec?.isDownloading ?? false;
+                          return _LabeledCircleBtn(
+                            key: _sourcesBtnKey,
+                            icon: isDone
+                                ? Icons.download_done_rounded
+                                : (isBusy
+                                    ? Icons.downloading_rounded
+                                    : Icons.download_rounded),
+                            label: isDone
+                                ? 'Saved'
+                                : (isBusy
+                                    ? '${((rec?.progress ?? 0) * 100).round()}%'
+                                    : 'Download'),
+                            onTap: _loading
+                                ? () {}
+                                : () {
+                                    if (isDone && rec != null) {
+                                      dRef
+                                          .read(downloadsProvider.notifier)
+                                          .playOffline(rec.id);
+                                      return;
+                                    }
+                                    if (isBusy && rec != null) {
+                                      dRef
+                                          .read(downloadsProvider.notifier)
+                                          .pause(rec.id);
+                                      return;
+                                    }
+                                    dRef
+                                        .read(downloadsProvider.notifier)
+                                        .startDownload(
+                                          mediaId: item.id,
+                                          episodeId: firstEp?.id,
+                                          title: item.title,
+                                          subtitle: firstEp != null
+                                              ? (firstEp.title ?? 'Episode ${firstEp.number ?? 1}')
+                                              : 'Movie',
+                                          posterUrl: item.posterUrl,
+                                        );
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        backgroundColor: p.ink,
+                                        content: Text(
+                                          'Downloading ${item.title}…',
+                                          style: TextStyle(color: p.paper),
+                                        ),
+                                      ),
+                                    );
+                                  },
+                          );
+                        },
                       ),
                       const SizedBox(width: 10),
                       Column(
@@ -661,7 +712,51 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
                     ],
                     if (detail.seasons.isNotEmpty) ...[
                       const SizedBox(height: 28),
-                      Text('Episodes', style: textTheme.titleLarge),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text('Episodes', style: textTheme.titleLarge),
+                          TextButton.icon(
+                            onPressed: () {
+                              final season = detail.seasons[_selectedSeasonIndex
+                                  .clamp(0, detail.seasons.length - 1)];
+                              final notifier =
+                                  ref.read(downloadsProvider.notifier);
+                              for (final ep in season.episodes) {
+                                final epTitle = ep.title?.isNotEmpty == true
+                                    ? ep.title!
+                                    : 'Episode ${ep.number ?? ""}';
+                                notifier.startDownload(
+                                  mediaId: item.id,
+                                  episodeId: ep.id,
+                                  title: '${item.title} • $epTitle',
+                                  subtitle: 'Season ${season.number}',
+                                  posterUrl: item.posterUrl,
+                                );
+                              }
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  backgroundColor: p.ink,
+                                  content: Text(
+                                    'Queued ${season.episodes.length} episodes for download',
+                                    style: TextStyle(color: p.paper),
+                                  ),
+                                ),
+                              );
+                            },
+                            icon: Icon(Icons.download_for_offline_outlined,
+                                size: 18, color: p.cinemaRed),
+                            label: Text(
+                              'Download Season',
+                              style: TextStyle(
+                                color: p.cinemaRed,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                       if (detail.seasons.length > 1) ...[
                         const SizedBox(height: 10),
                         SizedBox(
@@ -749,6 +844,34 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
                                     ],
                                   ),
                                 ),
+                                IconButton(
+                                  tooltip: 'Download episode',
+                                  icon: Icon(
+                                    Icons.download_rounded,
+                                    color: p.inkMuted,
+                                    size: 22,
+                                  ),
+                                  onPressed: () {
+                                    ref
+                                        .read(downloadsProvider.notifier)
+                                        .startDownload(
+                                          mediaId: item.id,
+                                          episodeId: ep.id,
+                                          title: '${item.title} • $epTitle',
+                                          subtitle: 'Episode ${epNum ?? ""}',
+                                          posterUrl: item.posterUrl,
+                                        );
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        backgroundColor: p.ink,
+                                        content: Text(
+                                          'Downloading $epTitle…',
+                                          style: TextStyle(color: p.paper),
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                ),
                                 Icon(
                                   Icons.play_circle_filled_rounded,
                                   color: p.cinemaRed,
@@ -797,13 +920,92 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
       ),
           if (_resolvingPlay)
             Positioned.fill(
+              child: _SkeletonPlayingScreen(title: item.title),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SkeletonPlayingScreen extends StatelessWidget {
+  const _SkeletonPlayingScreen({required this.title});
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.scene;
+    return Container(
+      color: p.paper,
+      child: SafeArea(
+        child: ListView(
+          physics: const NeverScrollableScrollPhysics(),
+          children: [
+            AspectRatio(
+              aspectRatio: 16 / 9,
               child: Container(
-                color: Colors.black.withValues(alpha: 0.78),
+                color: const Color(0xFF14100C),
                 alignment: Alignment.center,
                 child: const SceneBlobLoading(size: 25),
               ),
             ),
-        ],
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: 'serif',
+                      fontSize: 22,
+                      fontWeight: FontWeight.w700,
+                      color: p.ink,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  const SceneSkeletonBox(width: 180, height: 14, borderRadius: 6),
+                  const SizedBox(height: 18),
+                  const Row(
+                    children: [
+                      Expanded(
+                        child: SceneSkeletonBox(
+                          width: double.infinity,
+                          height: 44,
+                          borderRadius: 14,
+                        ),
+                      ),
+                      SizedBox(width: 10),
+                      SceneSkeletonBox(width: 44, height: 44, borderRadius: 22),
+                      SizedBox(width: 10),
+                      SceneSkeletonBox(width: 44, height: 44, borderRadius: 22),
+                    ],
+                  ),
+                  const SizedBox(height: 24),
+                  const SceneSkeletonBox(width: 140, height: 18, borderRadius: 6),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    height: 150,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      physics: const NeverScrollableScrollPhysics(),
+                      itemCount: 4,
+                      separatorBuilder: (_, __) => const SizedBox(width: 12),
+                      itemBuilder: (_, __) => const SceneSkeletonBox(
+                        width: 104,
+                        height: 150,
+                        borderRadius: 12,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

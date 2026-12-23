@@ -58,6 +58,9 @@ class _BrowseScreenState extends ConsumerState<BrowseScreen> {
   String _selectedGenre = 'All';
   List<HomeSection> _sections = const <HomeSection>[];
   List<MediaItem> _genreItems = const <MediaItem>[];
+  int _page = 1;
+  bool _loadingMore = false;
+  bool _hasMore = true;
   bool _loading = true;
   bool _filtering = false;
   String? _error;
@@ -110,35 +113,88 @@ class _BrowseScreenState extends ConsumerState<BrowseScreen> {
       });
       return;
     }
-    try {
-      final results = await ref.read(catalogueRepositoryProvider).search(genre);
-      if (!mounted || _selectedGenre != genre) return;
+    final localMatches = _filterByRealGenre(genre);
+    if (localMatches.isNotEmpty) {
       setState(() {
-        _genreItems = results;
+        _genreItems = localMatches;
+        _filtering = false;
+      });
+      return;
+    }
+    try {
+      final repo = ref.read(catalogueRepositoryProvider);
+      final results = await repo.searchAllProviders(genre);
+      if (!mounted || _selectedGenre != genre) return;
+      final lower = genre.toLowerCase();
+      final filtered = lower == 'anime'
+          ? results
+              .where((it) =>
+                  it.type == MediaType.anime ||
+                  it.type == MediaType.ova)
+              .toList()
+          : (lower == 'series'
+              ? results
+                  .where((it) =>
+                      it.type == MediaType.tvSeries ||
+                      it.type == MediaType.asianDrama)
+                  .toList()
+              : results);
+      setState(() {
+        _genreItems = filtered;
         _filtering = false;
       });
     } catch (_) {
       if (!mounted || _selectedGenre != genre) return;
       setState(() {
-        _genreItems = _fallbackFilter(genre);
+        _genreItems = localMatches;
         _filtering = false;
       });
     }
   }
 
-  List<MediaItem> _fallbackFilter(String genre) {
+  Future<void> _loadMore() async {
+    if (_loadingMore || !_hasMore) return;
+    setState(() => _loadingMore = true);
+    try {
+      final nextPage = _page + 1;
+      final more = await ref
+          .read(catalogueRepositoryProvider)
+          .loadMoreHomePage(nextPage);
+      if (!mounted) return;
+      if (more.isEmpty) {
+        setState(() {
+          _hasMore = false;
+          _loadingMore = false;
+        });
+        return;
+      }
+      setState(() {
+        _page = nextPage;
+        _sections = <HomeSection>[..._sections, ...more];
+        if (_selectedGenre != 'All') {
+          _genreItems = _filterByRealGenre(_selectedGenre);
+        }
+        _loadingMore = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _loadingMore = false);
+    }
+  }
+
+  List<MediaItem> _filterByRealGenre(String genre) {
     final lower = genre.toLowerCase();
     final seen = <String>{};
     final out = <MediaItem>[];
     for (final s in _sections) {
-      if (s.name.toLowerCase().contains(lower)) {
-        for (final item in s.items) {
-          if (seen.add(item.id)) out.add(item);
-        }
-      }
+      final secMatch = s.name.toLowerCase().contains(lower);
       for (final item in s.items) {
-        if (item.type.name.toLowerCase().contains(lower) ||
-            item.title.toLowerCase().contains(lower)) {
+        final typeMatch = switch (lower) {
+          'anime' => item.type == MediaType.anime || item.type == MediaType.ova,
+          'series' =>
+            item.type == MediaType.tvSeries || item.type == MediaType.asianDrama,
+          _ => false,
+        };
+        if (secMatch || typeMatch) {
           if (seen.add(item.id)) out.add(item);
         }
       }
@@ -187,11 +243,20 @@ class _BrowseScreenState extends ConsumerState<BrowseScreen> {
     return Scaffold(
       backgroundColor: scene.paper,
       body: SafeArea(
-        child: RefreshIndicator(
-          color: scene.cinemaRed,
-          backgroundColor: scene.paperRaised,
-          onRefresh: _loadInitial,
-          child: CustomScrollView(
+        child: NotificationListener<ScrollNotification>(
+          onNotification: (n) {
+            if (n.metrics.pixels >= n.metrics.maxScrollExtent - 320 &&
+                !_loadingMore &&
+                _hasMore) {
+              _loadMore();
+            }
+            return false;
+          },
+          child: RefreshIndicator(
+            color: scene.cinemaRed,
+            backgroundColor: scene.paperRaised,
+            onRefresh: _loadInitial,
+            child: CustomScrollView(
             slivers: <Widget>[
               SliverToBoxAdapter(
                 child: Padding(
@@ -406,8 +471,25 @@ class _BrowseScreenState extends ConsumerState<BrowseScreen> {
                     ),
                   ),
                 ),
+              if (_loadingMore)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.only(bottom: 24),
+                    child: Center(
+                      child: SizedBox(
+                        width: 24,
+                        height: 24,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.2,
+                          color: scene.cinemaRed,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
             ],
           ),
+        ),
         ),
       ),
     );

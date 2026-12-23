@@ -155,40 +155,51 @@ class PosterCard extends StatelessWidget {
         children: [
           Expanded(
             child: Stack(
-              fit: StackFit.expand,
+              clipBehavior: Clip.none,
               children: [
-                Container(
-                  decoration: BoxDecoration(
-                    borderRadius:
-                        BorderRadius.circular(SceneDimens.radiusPoster),
-                    boxShadow: const [SceneDimens.warmShadow],
-                  ),
-                  child: poster,
-                ),
                 if (rank != null)
                   Positioned(
-                    top: 6,
-                    left: 6,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 7,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: p.paperRaised,
-                        borderRadius: BorderRadius.circular(6),
-                        border: Border.all(color: p.hairline),
-                      ),
-                      child: Text(
-                        'No. $rank',
-                        style: TextStyle(
-                          color: p.ink,
-                          fontSize: 10,
-                          fontWeight: FontWeight.w700,
+                    left: -4,
+                    bottom: -8,
+                    child: Stack(
+                      children: [
+                        Text(
+                          '$rank',
+                          style: TextStyle(
+                            fontFamily: 'serif',
+                            fontSize: rank! >= 10 ? 58 : 68,
+                            height: 0.9,
+                            fontWeight: FontWeight.w900,
+                            foreground: Paint()
+                              ..style = PaintingStyle.stroke
+                              ..strokeWidth = 3
+                              ..color = p.cinemaRed,
+                          ),
                         ),
-                      ),
+                        Text(
+                          '$rank',
+                          style: TextStyle(
+                            fontFamily: 'serif',
+                            fontSize: rank! >= 10 ? 58 : 68,
+                            height: 0.9,
+                            fontWeight: FontWeight.w900,
+                            color: p.ink,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
+                Positioned.fill(
+                  left: rank != null ? (rank! >= 10 ? 32 : 24) : 0,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      borderRadius:
+                          BorderRadius.circular(SceneDimens.radiusPoster),
+                      boxShadow: const [SceneDimens.warmShadow],
+                    ),
+                    child: poster,
+                  ),
+                ),
                 if (onToggleSave != null)
                   Positioned(
                     top: 6,

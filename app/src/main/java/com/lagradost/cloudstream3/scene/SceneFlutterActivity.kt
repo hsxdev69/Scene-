@@ -23,6 +23,7 @@ import com.lagradost.cloudstream3.scene.bridge.SceneBridgeImpl
 import com.lagradost.cloudstream3.ui.settings.extensions.RepositoryData
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -212,5 +213,64 @@ class SceneFlutterActivity : FlutterFragmentActivity() {
             },
         )
         SceneBridgeApi.setUp(flutterEngine.dartExecutor.binaryMessenger, bridge)
+
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "com.harshal.panflix/downloads",
+        ).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "listDownloads" -> result.success(PanFlixDownloadManager.listDownloads(this))
+                "startDownload" -> {
+                    val mediaId = call.argument<String>("mediaId").orEmpty()
+                    val episodeId = call.argument<String>("episodeId")
+                    val title = call.argument<String>("title").orEmpty()
+                    val subtitle = call.argument<String>("subtitle").orEmpty()
+                    val posterUrl = call.argument<String>("posterUrl")
+                    val id = PanFlixDownloadManager.startDownload(
+                        this, mediaId, episodeId, title, subtitle, posterUrl,
+                    )
+                    result.success(id)
+                }
+                "pauseDownload" -> {
+                    val id = call.argument<String>("id").orEmpty()
+                    PanFlixDownloadManager.pauseDownload(this, id)
+                    result.success(true)
+                }
+                "resumeDownload" -> {
+                    val id = call.argument<String>("id").orEmpty()
+                    PanFlixDownloadManager.resumeDownload(this, id)
+                    result.success(true)
+                }
+                "cancelDownload" -> {
+                    val id = call.argument<String>("id").orEmpty()
+                    PanFlixDownloadManager.cancelDownload(this, id)
+                    result.success(true)
+                }
+                "deleteDownload" -> {
+                    val id = call.argument<String>("id").orEmpty()
+                    result.success(PanFlixDownloadManager.deleteDownload(this, id))
+                }
+                "playOffline" -> {
+                    val id = call.argument<String>("id").orEmpty()
+                    PanFlixDownloadManager.launchOfflinePlayer(
+                        activity = this,
+                        id = id,
+                        launchPlayer = { intent, callback ->
+                            pendingPlaybackCallback = callback
+                            pendingMediaId = intent.getStringExtra(ScenePlayerActivity.EXTRA_MEDIA_ID).orEmpty()
+                            pendingEpisodeId = intent.getStringExtra(ScenePlayerActivity.EXTRA_EPISODE_ID)
+                            playerLauncher.launch(intent)
+                        },
+                        onResult = { res ->
+                            res.fold(
+                                onSuccess = { result.success(true) },
+                                onFailure = { err -> result.error("offline_play", err.message, null) },
+                            )
+                        },
+                    )
+                }
+                else -> result.notImplemented()
+            }
+        }
     }
 }
