@@ -261,7 +261,7 @@ class CatalogueRepository {
     final normVariants = variants.map(_normalize).toSet();
     for (final entry in _detailCache.values) {
       final detail = entry.value;
-      final matchesCast = detail.cast.any(
+      final matchesCast = detail.actors.any(
         (c) => normVariants.contains(_normalize(c.name)),
       );
       if (matchesCast) {
