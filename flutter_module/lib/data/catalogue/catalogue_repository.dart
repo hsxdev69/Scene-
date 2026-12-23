@@ -414,6 +414,20 @@ class CatalogueRepository {
       (item.score != null ? 1 : 0) +
       (item.year != null ? 1 : 0);
 
+  Future<MediaItem?> resolveTmdbItem(MediaItem item) async {
+    if (item.providerId != 'tmdb') return item;
+    final candidates = await searchAllProviders(item.title);
+    if (candidates.isEmpty) return null;
+    final targetNorm = _normalize(item.title);
+    final exactWithYear = candidates.where((c) =>
+        _normalize(c.title) == targetNorm &&
+        (item.year == null || c.year == null || c.year == item.year));
+    if (exactWithYear.isNotEmpty) return exactWithYear.first;
+    final exact = candidates.where((c) => _normalize(c.title) == targetNorm);
+    if (exact.isNotEmpty) return exact.first;
+    return candidates.first;
+  }
+
   String _normalize(String s) =>
       s.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), ' ').trim();
 }

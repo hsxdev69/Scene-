@@ -5,6 +5,7 @@ import '../../app/theme/scene_tokens.dart';
 import '../../data/bridge/bridge_error.dart';
 import '../../data/bridge/scene_bridge.g.dart';
 import '../../data/catalogue/catalogue_repository.dart';
+import '../../data/tmdb/tmdb_service.dart';
 import '../../shared/widgets/scene_components.dart';
 import '../../shared/widgets/scene_poster.dart';
 import '../detail/detail_screen.dart';
@@ -20,7 +21,9 @@ class PersonScreen extends ConsumerStatefulWidget {
 
 class _PersonScreenState extends ConsumerState<PersonScreen> {
   List<MediaItem> _results = const [];
+  String? _tmdbProfileUrl;
   bool _loading = true;
+  bool _resolvingTap = false;
   String? _error;
 
   @override
@@ -35,6 +38,17 @@ class _PersonScreenState extends ConsumerState<PersonScreen> {
       _error = null;
     });
     try {
+      final tmdb = await TmdbService.instance
+          .fetchActorFilmography(widget.actor.name);
+      if (tmdb != null && tmdb.items.isNotEmpty) {
+        if (!mounted) return;
+        setState(() {
+          _results = tmdb.items;
+          _tmdbProfileUrl = tmdb.profileUrl;
+          _loading = false;
+        });
+        return;
+      }
       final items = await ref
           .read(catalogueRepositoryProvider)
           .searchActorFilmography(widget.actor.name);
@@ -49,6 +63,39 @@ class _PersonScreenState extends ConsumerState<PersonScreen> {
         _error = e.humanMessage;
         _loading = false;
       });
+    }
+  }
+
+  Future<void> _openTitle(MediaItem item) async {
+    if (_resolvingTap) return;
+    if (item.providerId != 'tmdb') {
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => DetailScreen(item: item)),
+      );
+      return;
+    }
+    setState(() => _resolvingTap = true);
+    try {
+      final resolved =
+          await ref.read(catalogueRepositoryProvider).resolveTmdbItem(item);
+      if (!mounted) return;
+      if (resolved == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: context.scene.ink,
+            content: Text(
+              '"${item.title}" not available on installed extensions',
+              style: TextStyle(color: context.scene.paper),
+            ),
+          ),
+        );
+        return;
+      }
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => DetailScreen(item: resolved)),
+      );
+    } finally {
+      if (mounted) setState(() => _resolvingTap = false);
     }
   }
 
@@ -78,12 +125,16 @@ class _PersonScreenState extends ConsumerState<PersonScreen> {
                   CircleAvatar(
                     radius: 34,
                     backgroundColor: p.paperRaised,
-                    backgroundImage: widget.actor.imageUrl != null &&
-                            widget.actor.imageUrl!.isNotEmpty
-                        ? CachedNetworkImageProvider(widget.actor.imageUrl!)
+                    backgroundImage: (_tmdbProfileUrl ?? widget.actor.imageUrl) !=
+                                null &&
+                            (_tmdbProfileUrl ?? widget.actor.imageUrl)!
+                                .isNotEmpty
+                        ? CachedNetworkImageProvider(
+                            (_tmdbProfileUrl ?? widget.actor.imageUrl)!,
+                          )
                         : null,
-                    child: (widget.actor.imageUrl == null ||
-                            widget.actor.imageUrl!.isEmpty)
+                    child: ((_tmdbProfileUrl ?? widget.actor.imageUrl) == null ||
+                            (_tmdbProfileUrl ?? widget.actor.imageUrl)!.isEmpty)
                         ? Text(
                             initial,
                             style: TextStyle(
@@ -194,11 +245,7 @@ class _PersonScreenState extends ConsumerState<PersonScreen> {
                     final item = _results[idx];
                     return _FilmographyCard(
                       item: item,
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => DetailScreen(item: item),
-                        ),
-                      ),
+                      onTap: () => _openTitle(item),
                     );
                   },
                   childCount: _results.length,

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/theme/scene_tokens.dart';
 import '../../data/bridge/scene_bridge.g.dart';
 import '../../data/catalogue/catalogue_repository.dart';
+import '../../data/tmdb/tmdb_service.dart';
 import '../../shared/widgets/scene_components.dart';
 import '../../shared/widgets/scene_poster.dart';
 import '../detail/detail_screen.dart';
@@ -59,6 +60,7 @@ class _BrowseScreenState extends ConsumerState<BrowseScreen> {
   List<HomeSection> _sections = const <HomeSection>[];
   List<MediaItem> _genreItems = const <MediaItem>[];
   int _page = 1;
+  int _genrePage = 1;
   bool _loadingMore = false;
   bool _hasMore = true;
   bool _loading = true;
@@ -104,6 +106,8 @@ class _BrowseScreenState extends ConsumerState<BrowseScreen> {
     if (_selectedGenre == genre) return;
     setState(() {
       _selectedGenre = genre;
+      _genrePage = 1;
+      _hasMore = true;
       _filtering = genre != 'All';
     });
     if (genre == 'All') {
@@ -113,41 +117,55 @@ class _BrowseScreenState extends ConsumerState<BrowseScreen> {
       });
       return;
     }
-    final localMatches = _filterByRealGenre(genre);
-    if (localMatches.isNotEmpty) {
-      setState(() {
-        _genreItems = localMatches;
-        _filtering = false;
-      });
-      return;
-    }
     try {
-      final repo = ref.read(catalogueRepositoryProvider);
-      final results = await repo.searchAllProviders(genre);
+      final tmdbItems =
+          await TmdbService.instance.fetchGenreCatalog(genre, page: 1);
       if (!mounted || _selectedGenre != genre) return;
-      final lower = genre.toLowerCase();
-      final filtered = lower == 'anime'
-          ? results.where((it) => it.type == MediaType.anime).toList()
-          : (lower == 'series'
-              ? results.where((it) => it.type == MediaType.tv).toList()
-              : results);
-      setState(() {
-        _genreItems = filtered;
-        _filtering = false;
-      });
-    } catch (_) {
-      if (!mounted || _selectedGenre != genre) return;
-      setState(() {
-        _genreItems = localMatches;
-        _filtering = false;
-      });
-    }
+      if (tmdbItems.isNotEmpty) {
+        setState(() {
+          _genreItems = tmdbItems;
+          _filtering = false;
+        });
+        return;
+      }
+    } catch (_) {}
+
+    final localMatches = _filterByRealGenre(genre);
+    if (!mounted || _selectedGenre != genre) return;
+    setState(() {
+      _genreItems = localMatches;
+      _filtering = false;
+    });
   }
 
   Future<void> _loadMore() async {
     if (_loadingMore || !_hasMore) return;
     setState(() => _loadingMore = true);
     try {
+      if (_selectedGenre != 'All') {
+        final nextGenrePage = _genrePage + 1;
+        final moreTmdb = await TmdbService.instance
+            .fetchGenreCatalog(_selectedGenre, page: nextGenrePage);
+        if (!mounted) return;
+        if (moreTmdb.isEmpty) {
+          setState(() {
+            _hasMore = false;
+            _loadingMore = false;
+          });
+          return;
+        }
+        final existingIds = _genreItems.map((e) => e.id).toSet();
+        setState(() {
+          _genrePage = nextGenrePage;
+          _genreItems = <MediaItem>[
+            ..._genreItems,
+            ...moreTmdb.where((e) => !existingIds.contains(e.id)),
+          ];
+          _loadingMore = false;
+        });
+        return;
+      }
+
       final nextPage = _page + 1;
       final more = await ref
           .read(catalogueRepositoryProvider)
@@ -163,9 +181,6 @@ class _BrowseScreenState extends ConsumerState<BrowseScreen> {
       setState(() {
         _page = nextPage;
         _sections = <HomeSection>[..._sections, ...more];
-        if (_selectedGenre != 'All') {
-          _genreItems = _filterByRealGenre(_selectedGenre);
-        }
         _loadingMore = false;
       });
     } catch (_) {
@@ -204,10 +219,31 @@ class _BrowseScreenState extends ConsumerState<BrowseScreen> {
     return out;
   }
 
-  void _openDetail(MediaItem item) {
+  Future<void> _openDetail(MediaItem item) async {
+    MediaItem target = item;
+    if (item.providerId == 'tmdb') {
+      final resolved =
+          await ref.read(catalogueRepositoryProvider).resolveTmdbItem(item);
+      if (!mounted) return;
+      if (resolved == null) {
+        final scene = context.scene;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: scene.ink,
+            content: Text(
+              '"${item.title}" not available on installed extensions',
+              style: TextStyle(color: scene.paper),
+            ),
+          ),
+        );
+        return;
+      }
+      target = resolved;
+    }
+    if (!mounted) return;
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => DetailScreen(item: item),
+        builder: (_) => DetailScreen(item: target),
       ),
     );
   }

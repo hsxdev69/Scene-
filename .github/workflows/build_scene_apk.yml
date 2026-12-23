@@ -83,6 +83,7 @@ jobs:
           SCENE_RELEASE_STORE_PASS: ${{ secrets.PANFLIX_STORE_PASS }}
           SCENE_RELEASE_KEY_ALIAS: ${{ secrets.PANFLIX_KEY_ALIAS }}
           SCENE_RELEASE_KEY_PASS: ${{ secrets.PANFLIX_KEY_PASS }}
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
         run: ./gradlew assemblePrereleaseRelease --parallel --build-cache
 
       - name: Build PanFlix Debug APK (fast, arm64-v8a)

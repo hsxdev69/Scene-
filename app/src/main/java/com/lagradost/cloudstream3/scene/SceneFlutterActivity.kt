@@ -238,6 +238,7 @@ class SceneFlutterActivity : FlutterFragmentActivity() {
             "com.harshal.panflix/downloads",
         ).setMethodCallHandler { call, result ->
             when (call.method) {
+                "getTmdbKey" -> result.success(com.lagradost.cloudstream3.BuildConfig.TMDB_API_KEY)
                 "listDownloads" -> result.success(PanFlixDownloadManager.listDownloads(this))
                 "startDownload" -> {
                     val mediaId = call.argument<String>("mediaId").orEmpty()
