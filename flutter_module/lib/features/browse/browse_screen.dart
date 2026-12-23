@@ -127,17 +127,9 @@ class _BrowseScreenState extends ConsumerState<BrowseScreen> {
       if (!mounted || _selectedGenre != genre) return;
       final lower = genre.toLowerCase();
       final filtered = lower == 'anime'
-          ? results
-              .where((it) =>
-                  it.type == MediaType.anime ||
-                  it.type == MediaType.ova)
-              .toList()
+          ? results.where((it) => it.type == MediaType.anime).toList()
           : (lower == 'series'
-              ? results
-                  .where((it) =>
-                      it.type == MediaType.tvSeries ||
-                      it.type == MediaType.asianDrama)
-                  .toList()
+              ? results.where((it) => it.type == MediaType.tv).toList()
               : results);
       setState(() {
         _genreItems = filtered;
@@ -189,9 +181,8 @@ class _BrowseScreenState extends ConsumerState<BrowseScreen> {
       final secMatch = s.name.toLowerCase().contains(lower);
       for (final item in s.items) {
         final typeMatch = switch (lower) {
-          'anime' => item.type == MediaType.anime || item.type == MediaType.ova,
-          'series' =>
-            item.type == MediaType.tvSeries || item.type == MediaType.asianDrama,
+          'anime' => item.type == MediaType.anime,
+          'series' => item.type == MediaType.tv,
           _ => false,
         };
         if (secMatch || typeMatch) {
