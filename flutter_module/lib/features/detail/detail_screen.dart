@@ -967,9 +967,9 @@ class _SkeletonPlayingScreen extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 10),
-                  const SceneSkeletonBox(width: 180, height: 14, borderRadius: 6),
+                  SceneSkeletonBox(width: 180, height: 14, borderRadius: 6),
                   const SizedBox(height: 18),
-                  const Row(
+                  Row(
                     children: [
                       Expanded(
                         child: SceneSkeletonBox(
@@ -978,14 +978,14 @@ class _SkeletonPlayingScreen extends StatelessWidget {
                           borderRadius: 14,
                         ),
                       ),
-                      SizedBox(width: 10),
+                      const SizedBox(width: 10),
                       SceneSkeletonBox(width: 44, height: 44, borderRadius: 22),
-                      SizedBox(width: 10),
+                      const SizedBox(width: 10),
                       SceneSkeletonBox(width: 44, height: 44, borderRadius: 22),
                     ],
                   ),
                   const SizedBox(height: 24),
-                  const SceneSkeletonBox(width: 140, height: 18, borderRadius: 6),
+                  SceneSkeletonBox(width: 140, height: 18, borderRadius: 6),
                   const SizedBox(height: 12),
                   SizedBox(
                     height: 150,
@@ -994,7 +994,7 @@ class _SkeletonPlayingScreen extends StatelessWidget {
                       physics: const NeverScrollableScrollPhysics(),
                       itemCount: 4,
                       separatorBuilder: (_, __) => const SizedBox(width: 12),
-                      itemBuilder: (_, __) => const SceneSkeletonBox(
+                      itemBuilder: (_, __) => SceneSkeletonBox(
                         width: 104,
                         height: 150,
                         borderRadius: 12,
