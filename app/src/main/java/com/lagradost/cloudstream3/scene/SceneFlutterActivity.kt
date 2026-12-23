@@ -58,7 +58,7 @@ class SceneFlutterActivity : FlutterFragmentActivity() {
             "https://raw.githubusercontent.com/recloudstream/extensions/master/repo.json"
         private const val PHISHER_REPO_URL =
             "https://raw.githubusercontent.com/phisher98/cloudstream-extensions-phisher/refs/heads/builds/repo.json"
-        private const val DEFAULT_PLUGIN_INTERNAL_NAME = "AniVortex"
+        private val DEFAULT_PLUGINS = listOf("AniVortex", "HDhub4u")
     }
 
     private val exceptionHandler = CoroutineExceptionHandler { _, throwable ->
@@ -145,17 +145,29 @@ class SceneFlutterActivity : FlutterFragmentActivity() {
         }
 
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val alreadyInstalled = PluginManager.getPluginsOnline()
-            .any { it.internalName.equals(DEFAULT_PLUGIN_INTERNAL_NAME, ignoreCase = true) }
+        val installedNames = PluginManager.getPluginsOnline()
+            .map { it.internalName.lowercase() }
+            .toSet()
+        val missing = DEFAULT_PLUGINS.filter { !installedNames.contains(it.lowercase()) }
 
-        if (alreadyInstalled) {
+        if (missing.isEmpty()) {
             prefs.edit().putBoolean(KEY_PREINSTALLED_V1, true).apply()
             return
         }
 
-        // Try fetching and installing AniVortex (with 1 retry on transient network error)
+        // Try fetching and installing missing default plugins (AniVortex + HDhub4u)
         SceneStartupState.lastStartupError = null
         repeat(2) { attempt ->
+            val currentInstalled = PluginManager.getPluginsOnline()
+                .map { it.internalName.lowercase() }
+                .toSet()
+            val stillMissing = DEFAULT_PLUGINS.filter { !currentInstalled.contains(it.lowercase()) }
+            if (stillMissing.isEmpty()) {
+                prefs.edit().putBoolean(KEY_PREINSTALLED_V1, true).apply()
+                SceneStartupState.lastStartupError = null
+                return
+            }
+
             val repoPlugins = try {
                 RepositoryManager.getRepoPlugins(phisherRepo).orEmpty()
             } catch (err: Throwable) {
@@ -166,11 +178,10 @@ class SceneFlutterActivity : FlutterFragmentActivity() {
             }
 
             Log.i(TAG, "Repo plugins fetched: ${repoPlugins.size}")
-            val target = repoPlugins.firstOrNull {
-                it.plugin.internalName.equals(DEFAULT_PLUGIN_INTERNAL_NAME, ignoreCase = true)
-            }?.plugin
-
-            if (target != null) {
+            for (pluginName in stillMissing) {
+                val target = repoPlugins.firstOrNull {
+                    it.plugin.internalName.equals(pluginName, ignoreCase = true)
+                }?.plugin ?: continue
                 val installed = try {
                     PluginManager.downloadPlugin(
                         activity = this,
@@ -182,22 +193,30 @@ class SceneFlutterActivity : FlutterFragmentActivity() {
                     )
                 } catch (err: Throwable) {
                     Log.e(TAG, "downloadPlugin failed for ${target.internalName}", err)
-                    SceneStartupState.lastStartupError =
-                        "Extension install failed: ${err::class.java.simpleName}: ${err.message}"
+                    if (PluginManager.getPluginsOnline().isEmpty()) {
+                        SceneStartupState.lastStartupError =
+                            "Extension install failed: ${err::class.java.simpleName}: ${err.message}"
+                    }
                     false
                 }
                 if (installed) {
-                    prefs.edit().putBoolean(KEY_PREINSTALLED_V1, true).apply()
-                    SceneStartupState.lastStartupError = null
-                    Log.i(TAG, "Installed plugins: ${PluginManager.getPluginsOnline().map { it.internalName }}")
+                    Log.i(TAG, "Installed plugin: ${target.internalName}")
+                }
+            }
+
+            if (PluginManager.getPluginsOnline().isNotEmpty()) {
+                prefs.edit().putBoolean(KEY_PREINSTALLED_V1, true).apply()
+                SceneStartupState.lastStartupError = null
+                if (DEFAULT_PLUGINS.all { name ->
+                        PluginManager.getPluginsOnline().any { it.internalName.equals(name, ignoreCase = true) }
+                    }
+                ) {
                     return
-                } else if (SceneStartupState.lastStartupError == null) {
-                    SceneStartupState.lastStartupError = "No extension installed (downloadPlugin returned false)"
                 }
             } else if (repoPlugins.isNotEmpty() && SceneStartupState.lastStartupError == null) {
                 SceneStartupState.lastStartupError = "Extension not found in repository (${repoPlugins.size} plugins)"
             }
-            Log.w(TAG, "AniVortex auto-install attempt ${attempt + 1} did not succeed: ${SceneStartupState.lastStartupError}")
+            Log.w(TAG, "Default plugins auto-install attempt ${attempt + 1} incomplete: ${SceneStartupState.lastStartupError}")
         }
     }
 

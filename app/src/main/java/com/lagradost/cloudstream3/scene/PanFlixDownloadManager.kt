@@ -259,8 +259,8 @@ object PanFlixDownloadManager {
         val job = scope.launch {
             try {
                 notifyProgress(context, id, title, 0, indeterminate = true)
-                val link = resolveBestDownloadLink(mediaId, episodeId)
-                    ?: throw IllegalStateException("No downloadable stream found")
+                val link = resolveBestDownloadLink(mediaId, episodeId, title)
+                    ?: throw IllegalStateException("No direct MP4/MKV download link found")
 
                 val existingBytes = if (file.exists()) file.length() else 0L
                 val reqBuilder = Request.Builder().url(link.url)
@@ -330,37 +330,95 @@ object PanFlixDownloadManager {
         jobs[id] = job
     }
 
-    private suspend fun resolveBestDownloadLink(mediaId: String, episodeId: String?): ExtractorLink? {
-        val parts = mediaId.split("::", limit = 2)
-        if (parts.size != 2) return null
-        val api = APIHolder.getApiFromNameNull(parts[0]) ?: return null
-        val url = parts[1]
-        val loaded = runCatching { api.load(url) }.getOrNull() ?: return null
-        val dataUrl = episodeId?.takeIf { it.isNotBlank() } ?: when (loaded) {
-            is MovieLoadResponse -> loaded.dataUrl.takeIf { it.isNotBlank() } ?: loaded.url
-            is TvSeriesLoadResponse -> loaded.episodes.firstOrNull()?.data
-            is AnimeLoadResponse -> loaded.episodes.values.flatten().firstOrNull()?.data
-            else -> loaded.url
-        } ?: loaded.url
+    private fun isDirectDownloadable(link: ExtractorLink): Boolean {
+        val lower = link.url.lowercase()
+        if (lower.contains(".m3u8") || link.type == ExtractorLinkType.M3U8) return false
+        return link.type == ExtractorLinkType.VIDEO ||
+            lower.contains(".mp4") ||
+            lower.contains(".mkv")
+    }
 
-        val links = mutableListOf<ExtractorLink>()
-        runCatching {
-            api.loadLinks(
-                data = dataUrl,
-                isCasting = false,
-                subtitleCallback = {},
-                callback = { links.add(it) },
-            )
-        }
-        if (links.isEmpty()) return null
-        val direct = links.filter { it.type == ExtractorLinkType.VIDEO || it.url.contains(".mp4", ignoreCase = true) }
-        val pool = if (direct.isNotEmpty()) direct else links
+    private fun pickBestLink(links: List<ExtractorLink>, allowHlsFallback: Boolean): ExtractorLink? {
+        val direct = links.filter(::isDirectDownloadable)
+        val pool = if (direct.isNotEmpty()) direct else if (allowHlsFallback) links else emptyList()
         return pool.sortedWith(
             compareBy<ExtractorLink> {
                 val text = "${it.name} ${it.source}".lowercase()
                 if (Regex("\\b(hindi|hin)\\b|dual[\\s_-]*audio").containsMatchIn(text)) 0 else 1
             }.thenByDescending { it.quality },
         ).firstOrNull()
+    }
+
+    private suspend fun resolveBestDownloadLink(
+        mediaId: String,
+        episodeId: String?,
+        title: String,
+    ): ExtractorLink? {
+        val primaryLinks = mutableListOf<ExtractorLink>()
+        val parts = mediaId.split("::", limit = 2)
+        val primaryApiName = parts.getOrNull(0)
+        if (parts.size == 2) {
+            val api = APIHolder.getApiFromNameNull(parts[0])
+            if (api != null) {
+                val loaded = runCatching { api.load(parts[1]) }.getOrNull()
+                if (loaded != null) {
+                    val dataUrl = episodeId?.takeIf { it.isNotBlank() } ?: when (loaded) {
+                        is MovieLoadResponse -> loaded.dataUrl.takeIf { it.isNotBlank() } ?: loaded.url
+                        is TvSeriesLoadResponse -> loaded.episodes.firstOrNull()?.data
+                        is AnimeLoadResponse -> loaded.episodes.values.flatten().firstOrNull()?.data
+                        else -> loaded.url
+                    } ?: loaded.url
+                    runCatching {
+                        api.loadLinks(
+                            data = dataUrl,
+                            isCasting = false,
+                            subtitleCallback = {},
+                            callback = { primaryLinks.add(it) },
+                        )
+                    }
+                }
+            }
+        }
+        pickBestLink(primaryLinks, allowHlsFallback = false)?.let { return it }
+
+        // Cross-provider fallback: prefer HDhub4u first for direct MP4/MKV download links.
+        val cleanTitle = title.substringBefore("•").trim()
+        if (cleanTitle.isNotEmpty()) {
+            val fallbackApis = APIHolder.apis
+                .filter { !it.name.equals(primaryApiName, ignoreCase = true) }
+                .sortedBy {
+                    when {
+                        it.name.contains("hdhub", ignoreCase = true) -> 0
+                        it.name.contains("4khdhub", ignoreCase = true) -> 1
+                        else -> 2
+                    }
+                }
+            for (api in fallbackApis) {
+                val results = runCatching { api.search(cleanTitle) }.getOrNull().orEmpty()
+                val match = results.firstOrNull {
+                    it.name.equals(cleanTitle, ignoreCase = true)
+                } ?: results.firstOrNull() ?: continue
+                val loaded = runCatching { api.load(match.url) }.getOrNull() ?: continue
+                val dataUrl = when (loaded) {
+                    is MovieLoadResponse -> loaded.dataUrl.takeIf { it.isNotBlank() } ?: loaded.url
+                    is TvSeriesLoadResponse -> loaded.episodes.firstOrNull()?.data
+                    is AnimeLoadResponse -> loaded.episodes.values.flatten().firstOrNull()?.data
+                    else -> loaded.url
+                } ?: loaded.url
+                val links = mutableListOf<ExtractorLink>()
+                runCatching {
+                    api.loadLinks(
+                        data = dataUrl,
+                        isCasting = false,
+                        subtitleCallback = {},
+                        callback = { links.add(it) },
+                    )
+                }
+                pickBestLink(links, allowHlsFallback = false)?.let { return it }
+            }
+        }
+
+        return pickBestLink(primaryLinks, allowHlsFallback = true)
     }
 
     private fun updateProgress(
