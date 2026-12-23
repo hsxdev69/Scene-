@@ -967,25 +967,25 @@ class _SkeletonPlayingScreen extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 10),
-                  SceneSkeletonBox(width: 180, height: 14, borderRadius: 6),
+                  const SkeletonBox(width: 180, height: 14, radius: 6),
                   const SizedBox(height: 18),
-                  Row(
+                  const Row(
                     children: [
                       Expanded(
-                        child: SceneSkeletonBox(
+                        child: SkeletonBox(
                           width: double.infinity,
                           height: 44,
-                          borderRadius: 14,
+                          radius: 14,
                         ),
                       ),
-                      const SizedBox(width: 10),
-                      SceneSkeletonBox(width: 44, height: 44, borderRadius: 22),
-                      const SizedBox(width: 10),
-                      SceneSkeletonBox(width: 44, height: 44, borderRadius: 22),
+                      SizedBox(width: 10),
+                      SkeletonBox(width: 44, height: 44, radius: 22),
+                      SizedBox(width: 10),
+                      SkeletonBox(width: 44, height: 44, radius: 22),
                     ],
                   ),
                   const SizedBox(height: 24),
-                  SceneSkeletonBox(width: 140, height: 18, borderRadius: 6),
+                  const SkeletonBox(width: 140, height: 18, radius: 6),
                   const SizedBox(height: 12),
                   SizedBox(
                     height: 150,
@@ -994,10 +994,10 @@ class _SkeletonPlayingScreen extends StatelessWidget {
                       physics: const NeverScrollableScrollPhysics(),
                       itemCount: 4,
                       separatorBuilder: (_, __) => const SizedBox(width: 12),
-                      itemBuilder: (_, __) => SceneSkeletonBox(
+                      itemBuilder: (_, __) => const SkeletonBox(
                         width: 104,
                         height: 150,
-                        borderRadius: 12,
+                        radius: 12,
                       ),
                     ),
                   ),
