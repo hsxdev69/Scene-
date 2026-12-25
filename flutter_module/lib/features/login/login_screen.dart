@@ -85,12 +85,13 @@ enum _Phase { form, checking, success }
 
 class _SceneAuthScreenState extends State<SceneAuthScreen>
     with TickerProviderStateMixin {
-  static const paper = Color(0xFFF4EDE1);
-  static const paperRaised = Color(0xFFFBF7EE);
-  static const ink = Color(0xFF17130E);
-  static const inkMuted = Color(0xFF6E6455);
-  static const hairline = Color(0xFFE3D8C4);
-  static const red = Color(0xFFC1272D);
+  static const paper = Color(0xFF120E0B);
+  static const paperRaised = Color(0xFF1C1612);
+  static const ink = Color(0xFFF7EFE4);
+  static const inkMuted = Color(0xFFAE9C88);
+  static const hairline = Color(0xFF332820);
+  static const red = Color(0xFFF5A623);
+  static const onAccent = Color(0xFF140F0B);
 
   bool _isLogin = true;
   _Phase _phase = _Phase.form;
@@ -339,7 +340,7 @@ class _SceneAuthScreenState extends State<SceneAuthScreen>
               onPressed: _submit,
               style: ElevatedButton.styleFrom(
                 backgroundColor: red,
-                foregroundColor: Colors.white,
+                foregroundColor: onAccent,
                 elevation: 0,
                 shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(16)),
@@ -477,11 +478,11 @@ class _RibbonPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     canvas.drawRect(
-        Offset.zero & size, Paint()..color = const Color(0xFF17130E));
+        Offset.zero & size, Paint()..color = const Color(0xFF120E0B));
     final ribbons = [
-      (const Color(0xFFC1272D), 0.30, 46.0),
-      (const Color(0xFFE8A33D), 0.55, 34.0),
-      (const Color(0xFF7A1E22), 0.78, 52.0),
+      (const Color(0xFFF5A623), 0.30, 46.0),
+      (const Color(0xFFE85D4A), 0.55, 34.0),
+      (const Color(0xFF6B4214), 0.78, 52.0),
     ];
     for (int i = 0; i < ribbons.length; i++) {
       final (color, baseY, amp) = ribbons[i];
@@ -499,7 +500,7 @@ class _RibbonPainter extends CustomPainter {
           path, Paint()..color = color.withValues(alpha: 0.55));
     }
     // sprocket dots along bottom edge (film strip nod)
-    final dot = Paint()..color = const Color(0xFFF4EDE1).withValues(alpha: 0.5);
+    final dot = Paint()..color = const Color(0xFFF7EFE4).withValues(alpha: 0.45);
     for (double x = 14; x < size.width; x += 26) {
       canvas.drawRRect(
         RRect.fromRectAndRadius(
@@ -532,8 +533,8 @@ class _BlobRingPainter extends CustomPainter {
         Rect.fromCenter(center: Offset.zero, width: 26, height: 40),
         Paint()
           ..color = isHead
-              ? const Color(0xFFC1272D)
-              : const Color(0xFFC1272D).withValues(alpha: 0.25 + i * 0.09),
+              ? const Color(0xFFF5A623)
+              : const Color(0xFFF5A623).withValues(alpha: 0.25 + i * 0.09),
       );
       canvas.restore();
     }
@@ -560,7 +561,7 @@ class _SealPainter extends CustomPainter {
       i == 0 ? path.moveTo(p.dx, p.dy) : path.lineTo(p.dx, p.dy);
     }
     path.close();
-    canvas.drawPath(path, Paint()..color = const Color(0xFFC1272D));
+    canvas.drawPath(path, Paint()..color = const Color(0xFFF5A623));
     // check draws in during second half
     final draw = ((t - 0.35) / 0.65).clamp(0.0, 1.0);
     if (draw > 0) {
@@ -572,7 +573,7 @@ class _SealPainter extends CustomPainter {
       canvas.drawPath(
         metric.extractPath(0, metric.length * draw),
         Paint()
-          ..color = const Color(0xFFF4EDE1)
+          ..color = const Color(0xFF140F0B)
           ..style = PaintingStyle.stroke
           ..strokeWidth = 9
           ..strokeCap = StrokeCap.round

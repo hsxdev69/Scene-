@@ -203,7 +203,7 @@ class SceneChip extends StatelessWidget {
         child: Text(
           label,
           style: TextStyle(
-            color: selected ? Colors.white : p.ink,
+            color: selected ? p.onAccent : p.ink,
             fontSize: 13,
             fontWeight: FontWeight.w600,
           ),
@@ -600,7 +600,7 @@ class _SceneSegmentedPillBarState extends State<SceneSegmentedPillBar>
                                 style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w700,
-                                  color: selected ? Colors.white : p.ink,
+                                  color: selected ? p.onAccent : p.ink,
                                 ),
                                 child: Text(
                                   widget.labels[i],

@@ -242,7 +242,7 @@ void main() {
     // Switch to Profile tab & toggle Appearance to Dark Teal
     await tester.tap(find.text('Profile'));
     await tester.pumpAndSettle();
-    expect(find.text('Cream Paper'), findsOneWidget);
+    expect(find.text('Warm Noir'), findsOneWidget);
     expect(find.textContaining('AniVortex'), findsNothing);
     expect(find.textContaining('Extension'), findsNothing);
 

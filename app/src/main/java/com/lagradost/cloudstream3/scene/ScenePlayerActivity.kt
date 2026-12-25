@@ -220,15 +220,16 @@ class ScenePlayerActivity : AppCompatActivity() {
         private const val PREFS_PLAYER = "scene_player_prefs"
         private const val KEY_RESIZE_PREFIX = "resize_"
 
-        private const val COLOR_PAPER = 0xFFF4EDE1.toInt()
-        private const val COLOR_PAPER_RAISED = 0xFFFBF7EE.toInt()
-        private const val COLOR_INK = 0xFF17130E.toInt()
-        private const val COLOR_INK_RAISED = 0xFF231D16.toInt()
-        private const val COLOR_INK_MUTED = 0xFF6E6455.toInt()
-        private const val COLOR_HAIRLINE = 0xFFE3D8C4.toInt()
-        private const val COLOR_DARK_HAIRLINE = 0xFF3A3127.toInt()
-        private const val COLOR_RED = 0xFFC1272D.toInt()
-        private const val COLOR_CREAM = 0xFFF5F0E6.toInt()
+        private const val COLOR_PAPER = 0xFF120E0B.toInt()
+        private const val COLOR_PAPER_RAISED = 0xFF1C1612.toInt()
+        private const val COLOR_INK = 0xFFF7EFE4.toInt()
+        private const val COLOR_INK_RAISED = 0xFF261E18.toInt()
+        private const val COLOR_INK_MUTED = 0xFFAE9C88.toInt()
+        private const val COLOR_HAIRLINE = 0xFF332820.toInt()
+        private const val COLOR_DARK_HAIRLINE = 0xFF3A2E24.toInt()
+        private const val COLOR_RED = 0xFFF5A623.toInt()
+        private const val COLOR_ON_ACCENT = 0xFF140F0B.toInt()
+        private const val COLOR_CREAM = 0xFFF7EFE4.toInt()
         private const val COLOR_BADGE_BG = 0xAA000000.toInt()
     }
 
@@ -496,7 +497,7 @@ class ScenePlayerActivity : AppCompatActivity() {
             }
             portraitPanel.visibility = View.VISIBLE
             window.statusBarColor = COLOR_PAPER
-            insetsController.isAppearanceLightStatusBars = true
+            insetsController.isAppearanceLightStatusBars = false
             insetsController.show(WindowInsetsCompat.Type.systemBars())
 
             subtitleText.visibility = View.GONE
@@ -1221,7 +1222,7 @@ class ScenePlayerActivity : AppCompatActivity() {
         if (hasNext) {
             val nextBtn = TextView(this).apply {
                 text = "Next Episode  →"
-                setTextColor(Color.WHITE)
+                setTextColor(COLOR_ON_ACCENT)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
                 setTypeface(typeface, Typeface.BOLD)
                 setPadding(dp(18), dp(10), dp(18), dp(10))
@@ -1482,7 +1483,7 @@ class ScenePlayerActivity : AppCompatActivity() {
         root.addView(
             TextView(this).apply {
                 text = "Play ${rec.name}"
-                setTextColor(Color.WHITE)
+                setTextColor(COLOR_ON_ACCENT)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
                 setTypeface(typeface, Typeface.BOLD)
                 gravity = Gravity.CENTER

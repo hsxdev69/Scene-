@@ -328,10 +328,10 @@ class _MyShelfScreenState extends ConsumerState<MyShelfScreen> {
                                 color: scene.cinemaRed,
                                 borderRadius: BorderRadius.circular(4),
                               ),
-                              child: const Text(
+                              child: Text(
                                 'VHS',
                                 style: TextStyle(
-                                  color: Colors.white,
+                                  color: scene.onAccent,
                                   fontSize: 9,
                                   fontWeight: FontWeight.w800,
                                   letterSpacing: 0.6,

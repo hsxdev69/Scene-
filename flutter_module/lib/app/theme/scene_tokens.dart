@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-/// Design tokens for SCENE — Cream VHS Shelf (primary) & Dark Teal (secondary).
-enum SceneAppearance { cream, teal }
+/// Design tokens for PanFlix — Warm Noir (primary), Cream Paper & Dark Teal.
+enum SceneAppearance { warmNoir, cream, teal }
 
 @immutable
 class ScenePalette extends ThemeExtension<ScenePalette> {
@@ -17,6 +17,10 @@ class ScenePalette extends ThemeExtension<ScenePalette> {
     required this.shelfWoodDark,
     required this.success,
     required this.isDark,
+    this.onAccent = Colors.white,
+    this.paperGlass = const Color(0xC7261D17),
+    this.navGlass = const Color(0xE01A1410),
+    this.secondaryAccent = const Color(0xFFE85D4A),
   });
 
   final Color paper;
@@ -30,6 +34,29 @@ class ScenePalette extends ThemeExtension<ScenePalette> {
   final Color shelfWoodDark;
   final Color success;
   final bool isDark;
+  final Color onAccent;
+  final Color paperGlass;
+  final Color navGlass;
+  final Color secondaryAccent;
+
+  /// Warm Noir — Espresso cinema canvas with projector amber highlights.
+  static const warmNoir = ScenePalette(
+    paper: Color(0xFF120E0B),
+    paperRaised: Color(0xFF1C1612),
+    ink: Color(0xFFF7EFE4),
+    inkMuted: Color(0xFFAE9C88),
+    hairline: Color(0xFF332820),
+    cinemaRed: Color(0xFFF5A623),
+    redPressed: Color(0xFFD48914),
+    shelfWoodLight: Color(0xFF5C4128),
+    shelfWoodDark: Color(0xFF362415),
+    success: Color(0xFF6CC07F),
+    isDark: true,
+    onAccent: Color(0xFF140F0B),
+    paperGlass: Color(0xC7261D17),
+    navGlass: Color(0xE01A1410),
+    secondaryAccent: Color(0xFFE85D4A),
+  );
 
   static const cream = ScenePalette(
     paper: Color(0xFFF4EDE1),
@@ -43,6 +70,10 @@ class ScenePalette extends ThemeExtension<ScenePalette> {
     shelfWoodDark: Color(0xFFA97C4F),
     success: Color(0xFF2E7D4F),
     isDark: false,
+    onAccent: Colors.white,
+    paperGlass: Color(0xE0FBF7EE),
+    navGlass: Color(0xF0FBF7EE),
+    secondaryAccent: Color(0xFFA97C4F),
   );
 
   static const teal = ScenePalette(
@@ -57,6 +88,10 @@ class ScenePalette extends ThemeExtension<ScenePalette> {
     shelfWoodDark: Color(0xFF4B3726),
     success: Color(0xFF4EA874),
     isDark: true,
+    onAccent: Colors.white,
+    paperGlass: Color(0xCC0B322C),
+    navGlass: Color(0xE606231F),
+    secondaryAccent: Color(0xFF4EA874),
   );
 
   @override
@@ -72,6 +107,10 @@ class ScenePalette extends ThemeExtension<ScenePalette> {
     Color? shelfWoodDark,
     Color? success,
     bool? isDark,
+    Color? onAccent,
+    Color? paperGlass,
+    Color? navGlass,
+    Color? secondaryAccent,
   }) {
     return ScenePalette(
       paper: paper ?? this.paper,
@@ -85,6 +124,10 @@ class ScenePalette extends ThemeExtension<ScenePalette> {
       shelfWoodDark: shelfWoodDark ?? this.shelfWoodDark,
       success: success ?? this.success,
       isDark: isDark ?? this.isDark,
+      onAccent: onAccent ?? this.onAccent,
+      paperGlass: paperGlass ?? this.paperGlass,
+      navGlass: navGlass ?? this.navGlass,
+      secondaryAccent: secondaryAccent ?? this.secondaryAccent,
     );
   }
 
@@ -103,26 +146,30 @@ class ScenePalette extends ThemeExtension<ScenePalette> {
       shelfWoodDark: Color.lerp(shelfWoodDark, other.shelfWoodDark, t)!,
       success: Color.lerp(success, other.success, t)!,
       isDark: t < 0.5 ? isDark : other.isDark,
+      onAccent: Color.lerp(onAccent, other.onAccent, t)!,
+      paperGlass: Color.lerp(paperGlass, other.paperGlass, t)!,
+      navGlass: Color.lerp(navGlass, other.navGlass, t)!,
+      secondaryAccent: Color.lerp(secondaryAccent, other.secondaryAccent, t)!,
     );
   }
 }
 
 extension SceneThemeContext on BuildContext {
   ScenePalette get scene =>
-      Theme.of(this).extension<ScenePalette>() ?? ScenePalette.cream;
+      Theme.of(this).extension<ScenePalette>() ?? ScenePalette.warmNoir;
 }
 
 /// Legacy splash tokens preserved for existing animated 35mm splash screen.
 abstract final class SceneColors {
-  static const Color bg = Color(0xFF14100C);
-  static const Color surface = Color(0xFF1E1812);
-  static const Color surfaceRaised = Color(0xFF2A211A);
-  static const Color cream = Color(0xFFF5EBDD);
-  static const Color creamMuted = Color(0xFFC9BBA6);
-  static const Color butter = Color(0xFFF2C14E);
-  static const Color coral = Color(0xFFFF6B4A);
-  static const Color success = Color(0xFF7FB069);
-  static const Color danger = Color(0xFFE4572E);
+  static const Color bg = Color(0xFF120E0B);
+  static const Color surface = Color(0xFF1C1612);
+  static const Color surfaceRaised = Color(0xFF261E18);
+  static const Color cream = Color(0xFFF7EFE4);
+  static const Color creamMuted = Color(0xFFAE9C88);
+  static const Color butter = Color(0xFFF5A623);
+  static const Color coral = Color(0xFFE85D4A);
+  static const Color success = Color(0xFF6CC07F);
+  static const Color danger = Color(0xFFE85D4A);
 }
 
 abstract final class SceneDimens {
@@ -135,12 +182,24 @@ abstract final class SceneDimens {
   static const double radiusPoster = 12;
   static const double radiusButton = 999;
   static const double radiusInput = 14;
-  static const double radiusSheetTop = 24;
+  static const double radiusSheetTop = 26;
   static const double minTouchTarget = 48;
+  static const double glassBlur = 18;
 
   static const BoxShadow warmShadow = BoxShadow(
-    color: Color(0x1A17130E),
+    color: Color(0x33000000),
     blurRadius: 24,
     offset: Offset(0, 8),
   );
+
+  static BoxDecoration glassDecoration(
+    ScenePalette p, {
+    double radius = radiusCard,
+  }) {
+    return BoxDecoration(
+      color: p.paperGlass,
+      borderRadius: BorderRadius.circular(radius),
+      border: Border.all(color: p.hairline, width: 1),
+    );
+  }
 }

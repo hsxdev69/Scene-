@@ -1,3 +1,5 @@
+import 'dart:ui';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -187,12 +189,18 @@ class _SceneShellState extends ConsumerState<SceneShell>
           const ProfileSettingsScreen(),
         ],
       ),
-      bottomNavigationBar: Container(
-        decoration: BoxDecoration(
-          color: scene.paperRaised,
-          border: Border(top: BorderSide(color: scene.hairline)),
-        ),
-        child: SafeArea(
+      bottomNavigationBar: ClipRect(
+        child: BackdropFilter(
+          filter: ImageFilter.blur(
+            sigmaX: SceneDimens.glassBlur,
+            sigmaY: SceneDimens.glassBlur,
+          ),
+          child: Container(
+            decoration: BoxDecoration(
+              color: scene.navGlass,
+              border: Border(top: BorderSide(color: scene.hairline)),
+            ),
+            child: SafeArea(
           top: false,
           child: SizedBox(
             height: 64,
@@ -257,12 +265,12 @@ class _SceneShellState extends ConsumerState<SceneShell>
                                     child: InkWell(
                                       customBorder: const CircleBorder(),
                                       onTap: _openLogSheet,
-                                      child: const SizedBox(
+                                      child: SizedBox(
                                         width: 44,
                                         height: 44,
                                         child: Icon(
                                           Icons.add_rounded,
-                                          color: Colors.white,
+                                          color: scene.onAccent,
                                           size: 26,
                                         ),
                                       ),
@@ -294,6 +302,8 @@ class _SceneShellState extends ConsumerState<SceneShell>
               },
             ),
           ),
+        ),
+      ),
         ),
       ),
     );

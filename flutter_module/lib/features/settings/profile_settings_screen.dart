@@ -200,6 +200,20 @@ class ProfileSettingsScreen extends ConsumerWidget {
             ),
             const SizedBox(height: 14),
             _AppearanceOption(
+              title: 'Warm Noir',
+              subtitle: 'Espresso cinema & projector amber',
+              swatch: const Color(0xFF120E0B),
+              accent: const Color(0xFFF5A623),
+              selected: current == SceneAppearance.warmNoir,
+              onTap: () {
+                ref
+                    .read(appearanceProvider.notifier)
+                    .setAppearance(SceneAppearance.warmNoir);
+                Navigator.of(ctx).pop();
+              },
+            ),
+            const SizedBox(height: 10),
+            _AppearanceOption(
               title: 'Cream Paper',
               subtitle: 'Warm editorial VHS shelf',
               swatch: const Color(0xFFF4EDE1),
@@ -370,10 +384,10 @@ class ProfileSettingsScreen extends ConsumerWidget {
                                 width: 1.5,
                               ),
                             ),
-                            child: const Icon(
+                            child: Icon(
                               Icons.edit_rounded,
                               size: 11,
-                              color: Colors.white,
+                              color: scene.onAccent,
                             ),
                           ),
                         ),
@@ -471,9 +485,11 @@ class ProfileSettingsScreen extends ConsumerWidget {
                     iconBg: scene.paper,
                     iconColor: scene.cinemaRed,
                     title: 'Appearance',
-                    subtitle: appearance == SceneAppearance.cream
-                        ? 'Cream Paper'
-                        : 'Dark Teal',
+                    subtitle: switch (appearance) {
+                      SceneAppearance.warmNoir => 'Warm Noir',
+                      SceneAppearance.cream => 'Cream Paper',
+                      SceneAppearance.teal => 'Dark Teal',
+                    },
                     onTap: () => _pickAppearance(context, ref),
                   ),
                   Divider(height: 1, indent: 66, color: scene.hairline),

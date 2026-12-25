@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/bridge/scene_bridge_client.dart';
 import 'scene_tokens.dart';
 
-ThemeData buildSceneTheme([ScenePalette palette = ScenePalette.cream]) {
+ThemeData buildSceneTheme([ScenePalette palette = ScenePalette.warmNoir]) {
   final base = palette.isDark
       ? ThemeData.dark(useMaterial3: true)
       : ThemeData.light(useMaterial3: true);
@@ -26,10 +26,10 @@ ThemeData buildSceneTheme([ScenePalette palette = ScenePalette.cream]) {
     colorScheme: ColorScheme(
       brightness: palette.isDark ? Brightness.dark : Brightness.light,
       primary: palette.cinemaRed,
-      onPrimary: Colors.white,
-      secondary: palette.cinemaRed,
+      onPrimary: palette.onAccent,
+      secondary: palette.secondaryAccent,
       onSecondary: Colors.white,
-      error: palette.cinemaRed,
+      error: palette.secondaryAccent,
       onError: Colors.white,
       surface: palette.paperRaised,
       onSurface: palette.ink,
@@ -67,12 +67,12 @@ ThemeData buildSceneTheme([ScenePalette palette = ScenePalette.cream]) {
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         backgroundColor: palette.cinemaRed,
-        foregroundColor: Colors.white,
+        foregroundColor: palette.onAccent,
         minimumSize: const Size(0, 52),
         shape: const StadiumBorder(),
         textStyle: const TextStyle(
           fontSize: 15,
-          fontWeight: FontWeight.w600,
+          fontWeight: FontWeight.w700,
         ),
       ),
     ),
@@ -92,18 +92,22 @@ ThemeData buildSceneTheme([ScenePalette palette = ScenePalette.cream]) {
 }
 
 class AppearanceNotifier extends StateNotifier<SceneAppearance> {
-  AppearanceNotifier(this._bridge) : super(SceneAppearance.cream) {
+  AppearanceNotifier(this._bridge) : super(SceneAppearance.warmNoir) {
     _load();
   }
 
   final SceneBridgeClient _bridge;
-  static const _cacheKey = 'scene_appearance_v1';
+  static const _cacheKey = 'scene_appearance_v2';
 
   Future<void> _load() async {
     try {
       final raw = await _bridge.readCache(_cacheKey);
-      if (raw == 'teal') {
+      if (raw == 'cream') {
+        state = SceneAppearance.cream;
+      } else if (raw == 'teal') {
         state = SceneAppearance.teal;
+      } else if (raw == 'warmNoir') {
+        state = SceneAppearance.warmNoir;
       }
     } catch (_) {}
   }

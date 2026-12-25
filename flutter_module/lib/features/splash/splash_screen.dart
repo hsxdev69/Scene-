@@ -40,7 +40,7 @@ class _PanFlixSplashScreenState extends State<PanFlixSplashScreen>
   Widget build(BuildContext context) {
     final size = MediaQuery.of(context).size;
     return Scaffold(
-      backgroundColor: const Color(0xFFF4EDE1),
+      backgroundColor: const Color(0xFF120E0B),
       body: Stack(
         fit: StackFit.expand,
         children: [
@@ -58,7 +58,7 @@ class _PanFlixSplashScreenState extends State<PanFlixSplashScreen>
                 return Container(
                   height: 5,
                   decoration: BoxDecoration(
-                    color: const Color(0xFFE7DCC8),
+                    color: const Color(0xFF2E241C),
                     borderRadius: BorderRadius.circular(99),
                   ),
                   child: FractionallySizedBox(
@@ -69,10 +69,10 @@ class _PanFlixSplashScreenState extends State<PanFlixSplashScreen>
                         borderRadius: BorderRadius.circular(99),
                         gradient: LinearGradient(
                           colors: const [
-                            Color(0xFF9E1F24),
-                            Color(0xFFC1272D),
-                            Color(0xFFE05252),
-                            Color(0xFFC1272D),
+                            Color(0xFFD48914),
+                            Color(0xFFF5A623),
+                            Color(0xFFF7C86A),
+                            Color(0xFFF5A623),
                           ],
                           begin: Alignment(-1 + _fill.value * 2, 0),
                           end: Alignment(1 + _fill.value * 2, 0),

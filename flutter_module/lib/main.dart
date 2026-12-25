@@ -17,9 +17,11 @@ class SceneApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final appearance = ref.watch(appearanceProvider);
-    final palette = appearance == SceneAppearance.cream
-        ? ScenePalette.cream
-        : ScenePalette.teal;
+    final palette = switch (appearance) {
+      SceneAppearance.warmNoir => ScenePalette.warmNoir,
+      SceneAppearance.cream => ScenePalette.cream,
+      SceneAppearance.teal => ScenePalette.teal,
+    };
 
     return MaterialApp(
       title: 'PanFlix',
