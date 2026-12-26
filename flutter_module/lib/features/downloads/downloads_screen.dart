@@ -87,8 +87,9 @@ class DownloadsScreen extends ConsumerWidget {
                       borderRadius: BorderRadius.circular(999),
                       child: LinearProgressIndicator(
                         value: totalBytes == 0
-                            ? 0.02
-                            : (totalBytes / (4 * 1024 * 1024 * 1024))
+                            ? 0.0
+                            : (items.where((e) => e.isCompleted).length /
+                                    items.length)
                                 .clamp(0.05, 1.0),
                         minHeight: 7,
                         backgroundColor: scene.hairline,
@@ -100,7 +101,7 @@ class DownloadsScreen extends ConsumerWidget {
                     Text(
                       items.isEmpty
                           ? 'Ready for offline viewing when you save titles.'
-                          : '${items.length} saved item${items.length == 1 ? '' : 's'} in app storage.',
+                          : '${items.where((e) => e.isCompleted).length} of ${items.length} ready offline in app storage.',
                       style: TextStyle(
                         fontSize: 12,
                         color: scene.inkMuted,
@@ -126,7 +127,20 @@ class DownloadsScreen extends ConsumerWidget {
                     padding: const EdgeInsets.only(bottom: 12),
                     child: InkWell(
                       onTap: rec.isCompleted
-                          ? () => notifier.playOffline(rec.id)
+                          ? () async {
+                              final err = await notifier.playOffline(rec.id);
+                              if (err != null && context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    backgroundColor: scene.paperRaised,
+                                    content: Text(
+                                      err,
+                                      style: TextStyle(color: scene.ink),
+                                    ),
+                                  ),
+                                );
+                              }
+                            }
                           : null,
                       borderRadius: BorderRadius.circular(14),
                       child: Container(

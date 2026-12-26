@@ -26,7 +26,24 @@ class HomeScreen extends ConsumerStatefulWidget {
 }
 
 class _HomeScreenState extends ConsumerState<HomeScreen> {
+  static const List<String> _categories = <String>[
+    'For You',
+    'Movies',
+    'Series',
+    'Anime',
+  ];
+
   MediaItem? _activeCenterItem;
+  String _selectedCategory = 'For You';
+
+  bool _matchesCategory(MediaItem item) {
+    return switch (_selectedCategory) {
+      'Movies' => item.type == MediaType.movie || item.type == MediaType.other,
+      'Series' => item.type == MediaType.tv,
+      'Anime' => item.type == MediaType.anime,
+      _ => true,
+    };
+  }
 
   void _openDetail(MediaItem item, {bool autoPlay = false}) {
     Navigator.of(context).push(
@@ -45,8 +62,25 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final continueList = ref.watch(continueWatchingProvider);
     final avatar = panFlixAvatarById(ref.watch(selectedAvatarIdProvider));
 
+    final filteredSections = _selectedCategory == 'For You'
+        ? widget.sections
+        : widget.sections
+            .map(
+              (s) => HomeSection(
+                providerId: s.providerId,
+                name: s.name,
+                items: s.items.where(_matchesCategory).toList(),
+                horizontalImages: s.horizontalImages,
+              ),
+            )
+            .where((s) => s.items.isNotEmpty)
+            .toList();
+
+    final displaySections =
+        filteredSections.isNotEmpty ? filteredSections : widget.sections;
+
     final shelfItems = repo.buildStageQueue(
-      widget.sections,
+      displaySections,
       excludedIds: excluded,
       limit: 8,
     );
@@ -55,8 +89,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         ? _activeCenterItem!
         : (shelfItems.isNotEmpty ? shelfItems.first : null);
 
-    final trendingItems = widget.sections.isNotEmpty
-        ? widget.sections.first.items.take(10).toList()
+    final trendingItems = displaySections.isNotEmpty
+        ? displaySections.first.items.take(10).toList()
         : <MediaItem>[];
 
     return RefreshIndicator(
@@ -65,7 +99,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       onRefresh: widget.onRefresh,
       child: CustomScrollView(
         slivers: [
-          // Header: SCENE• + Search + Avatar
+          // Header: PanFlix• + Search + Avatar
           SliverToBoxAdapter(
             child: SafeArea(
               bottom: false,
@@ -74,7 +108,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   SceneDimens.screenPadding,
                   10,
                   SceneDimens.screenPadding,
-                  14,
+                  10,
                 ),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -86,7 +120,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           width: 40,
                           height: 40,
                           decoration: BoxDecoration(
-                            color: p.paperRaised,
+                            color: p.paperGlass,
                             shape: BoxShape.circle,
                             border: Border.all(color: p.hairline),
                           ),
@@ -110,7 +144,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                             decoration: BoxDecoration(
                               color: p.paperRaised,
                               shape: BoxShape.circle,
-                              border: Border.all(color: p.cinemaRed, width: 1.5),
+                              border: Border.all(color: p.cinemaRed, width: 1.6),
                             ),
                             clipBehavior: Clip.antiAlias,
                             child: Image.asset(
@@ -127,7 +161,34 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             ),
           ),
 
-          // VHS Shelf Hero
+          // Apple TV-style quick category shortcuts
+          SliverToBoxAdapter(
+            child: SizedBox(
+              height: 46,
+              child: ListView.separated(
+                padding: const EdgeInsets.fromLTRB(
+                  SceneDimens.screenPadding,
+                  2,
+                  SceneDimens.screenPadding,
+                  10,
+                ),
+                scrollDirection: Axis.horizontal,
+                itemCount: _categories.length,
+                separatorBuilder: (_, __) => const SizedBox(width: 8),
+                itemBuilder: (_, idx) {
+                  final cat = _categories[idx];
+                  final selected = _selectedCategory == cat;
+                  return SceneChip(
+                    label: cat,
+                    selected: selected,
+                    onTap: () => setState(() => _selectedCategory = cat),
+                  );
+                },
+              ),
+            ),
+          ),
+
+          // Featured Shelf Hero
           if (shelfItems.isNotEmpty) ...[
             SliverToBoxAdapter(
               child: VhsShelf(
@@ -144,7 +205,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     SceneDimens.screenPadding,
                     12,
                     SceneDimens.screenPadding,
-                    22,
+                    24,
                   ),
                   child: Column(
                     children: [
@@ -155,52 +216,83 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.displayMedium,
                       ),
-                      const SizedBox(height: 6),
+                      const SizedBox(height: 8),
                       Builder(
                         builder: (_) {
                           final meta = buildMetaTokens(
                             year: centerItem.year,
                             type: centerItem.type,
                           );
-                          return Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
+                          return Wrap(
+                            alignment: WrapAlignment.center,
+                            spacing: 8,
+                            runSpacing: 6,
                             children: [
-                              if (meta.isNotEmpty)
-                                Text(
-                                  meta.join(' • ').toUpperCase(),
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .labelSmall
-                                      ?.copyWith(letterSpacing: 1.6),
-                                ),
-                              if (centerItem.score != null &&
-                                  centerItem.score! > 0) ...[
-                                if (meta.isNotEmpty) const SizedBox(width: 10),
-                                Icon(
-                                  Icons.star_rounded,
-                                  color: p.cinemaRed,
-                                  size: 16,
-                                ),
-                                const SizedBox(width: 3),
-                                Text(
-                                  centerItem.score!.toStringAsFixed(1),
-                                  style: TextStyle(
-                                    color: p.ink,
-                                    fontWeight: FontWeight.w700,
-                                    fontSize: 13,
+                              for (final token in meta)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 9,
+                                    vertical: 3,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: p.paperGlass,
+                                    borderRadius: BorderRadius.circular(999),
+                                    border: Border.all(color: p.hairline),
+                                  ),
+                                  child: Text(
+                                    token.toUpperCase(),
+                                    style: TextStyle(
+                                      color: p.inkMuted,
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w700,
+                                      letterSpacing: 1.1,
+                                    ),
                                   ),
                                 ),
-                              ],
+                              if (centerItem.score != null &&
+                                  centerItem.score! > 0)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 9,
+                                    vertical: 3,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: p.cinemaRed.withValues(alpha: 0.14),
+                                    borderRadius: BorderRadius.circular(999),
+                                    border: Border.all(
+                                      color: p.cinemaRed.withValues(alpha: 0.4),
+                                    ),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.star_rounded,
+                                        color: p.cinemaRed,
+                                        size: 13,
+                                      ),
+                                      const SizedBox(width: 3),
+                                      Text(
+                                        centerItem.score!.toStringAsFixed(1),
+                                        style: TextStyle(
+                                          color: p.ink,
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 11,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
                             ],
                           );
                         },
                       ),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 16),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           SizedBox(
-                            width: 148,
+                            width: 156,
                             height: 48,
                             child: PrimaryButton(
                               label: 'Play',
@@ -312,8 +404,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             delegate: SliverChildBuilderDelegate(
               (ctx, idx) {
                 final sectionIndex = idx + 1;
-                if (sectionIndex >= widget.sections.length) return null;
-                final section = widget.sections[sectionIndex];
+                if (sectionIndex >= displaySections.length) return null;
+                final section = displaySections[sectionIndex];
                 if (section.items.isEmpty) return const SizedBox.shrink();
 
                 return Padding(
@@ -368,8 +460,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   ),
                 );
               },
-              childCount: widget.sections.length > 1
-                  ? widget.sections.length - 1
+              childCount: displaySections.length > 1
+                  ? displaySections.length - 1
                   : 0,
             ),
           ),
@@ -400,9 +492,11 @@ class _CircleAction extends StatelessWidget {
         width: 48,
         height: 48,
         decoration: BoxDecoration(
-          color: p.paperRaised,
+          color: active ? p.cinemaRed.withValues(alpha: 0.14) : p.paperGlass,
           shape: BoxShape.circle,
-          border: Border.all(color: active ? p.cinemaRed : p.hairline),
+          border: Border.all(
+            color: active ? p.cinemaRed : p.hairline,
+          ),
         ),
         child: Icon(
           icon,

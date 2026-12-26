@@ -189,22 +189,31 @@ class _SceneShellState extends ConsumerState<SceneShell>
           const ProfileSettingsScreen(),
         ],
       ),
-      bottomNavigationBar: ClipRect(
-        child: BackdropFilter(
-          filter: ImageFilter.blur(
-            sigmaX: SceneDimens.glassBlur,
-            sigmaY: SceneDimens.glassBlur,
-          ),
+      bottomNavigationBar: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 4, 14, 10),
           child: Container(
             decoration: BoxDecoration(
-              color: scene.navGlass,
-              border: Border(top: BorderSide(color: scene.hairline)),
+              borderRadius: BorderRadius.circular(999),
+              boxShadow: const [SceneDimens.warmShadow],
             ),
-            child: SafeArea(
-          top: false,
-          child: SizedBox(
-            height: 64,
-            child: LayoutBuilder(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(999),
+              child: BackdropFilter(
+                filter: ImageFilter.blur(
+                  sigmaX: 22,
+                  sigmaY: 22,
+                ),
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: scene.navGlass,
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(color: scene.hairline),
+                  ),
+                  child: SizedBox(
+                    height: 62,
+                    child: LayoutBuilder(
               builder: (context, constraints) {
                 final slotW = constraints.maxWidth / 5;
                 return RepaintBoundary(
@@ -304,6 +313,8 @@ class _SceneShellState extends ConsumerState<SceneShell>
           ),
         ),
       ),
+            ),
+          ),
         ),
       ),
     );

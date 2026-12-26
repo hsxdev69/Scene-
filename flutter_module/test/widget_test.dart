@@ -4,8 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:scene_flutter_module/data/bridge/bridge_error.dart';
 import 'package:scene_flutter_module/data/bridge/scene_bridge.g.dart';
 import 'package:scene_flutter_module/data/bridge/scene_bridge_client.dart';
+import 'package:scene_flutter_module/data/catalogue/catalogue_repository.dart';
 import 'package:scene_flutter_module/features/login/login_screen.dart';
-import 'package:scene_flutter_module/features/search/search_screen.dart';
 import 'package:scene_flutter_module/main.dart';
 import 'package:scene_flutter_module/shared/widgets/scene_components.dart';
 
@@ -226,16 +226,9 @@ void main() {
     expect(find.text('A cinematic test plot.'), findsOneWidget);
     expect(find.textContaining('AniVortex'), findsNothing);
 
-    await tester.tap(find.text('Sources'));
-    await tester.pumpAndSettle();
-    expect(find.text('Select Stream'), findsOneWidget);
-    expect(find.text('Hindi · 1'), findsOneWidget);
-    expect(find.text('RECOMMENDED'), findsOneWidget);
-    expect(find.text('Stream Hindi'), findsOneWidget);
+    expect(find.text('Play'), findsOneWidget);
 
-    // Close source picker & go back to shell
-    await tester.tapAt(const Offset(10, 10));
-    await tester.pumpAndSettle();
+    // Go back to shell
     await tester.tap(find.byIcon(Icons.arrow_back_ios_new_rounded).first);
     await tester.pumpAndSettle();
 
@@ -367,9 +360,9 @@ void main() {
     );
 
     final sorted = sortPreferredSources([
-      StreamSource(id: 'en_4k', name: 'English 4K', quality: '2160p', language: 'English'),
-      StreamSource(id: 'hi_720', name: 'Hindi 720p', quality: '720p', language: 'Hindi'),
-      StreamSource(id: 'hi_1080', name: 'Hindi Fast 1080p', quality: '1080p', language: 'Hindi'),
+      StreamSource(id: 'en_4k', name: 'English 4K', quality: '2160p', language: 'English', isDownloadable: true),
+      StreamSource(id: 'hi_720', name: 'Hindi 720p', quality: '720p', language: 'Hindi', isDownloadable: true),
+      StreamSource(id: 'hi_1080', name: 'Hindi Fast 1080p', quality: '1080p', language: 'Hindi', isDownloadable: true),
     ]);
     expect(sorted.first.id, equals('hi_1080'));
 

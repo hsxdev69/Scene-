@@ -122,6 +122,11 @@ class SceneFlutterActivity : FlutterFragmentActivity() {
         }
     }
 
+    override fun onDestroy() {
+        initScope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
+        super.onDestroy()
+    }
+
     private suspend fun ensureDefaultReposAndPlugin() {
         val existingUrls = RepositoryManager.getRepositories().map { it.url }.toSet()
         val phisherRepo = RepositoryData(

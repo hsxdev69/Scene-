@@ -66,11 +66,18 @@ class _BrowseScreenState extends ConsumerState<BrowseScreen> {
   bool _loading = true;
   bool _filtering = false;
   String? _error;
+  final TextEditingController _searchBarCtrl = TextEditingController();
 
   @override
   void initState() {
     super.initState();
     _loadInitial();
+  }
+
+  @override
+  void dispose() {
+    _searchBarCtrl.dispose();
+    super.dispose();
   }
 
   Future<void> _loadInitial() async {
@@ -359,7 +366,7 @@ class _BrowseScreenState extends ConsumerState<BrowseScreen> {
                         },
                         child: AbsorbPointer(
                           child: SceneSearchBar(
-                            controller: TextEditingController(),
+                            controller: _searchBarCtrl,
                             hint: 'Search movies, series, directors…',
                           ),
                         ),

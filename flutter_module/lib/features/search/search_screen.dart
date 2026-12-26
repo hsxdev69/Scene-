@@ -70,6 +70,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
   bool _isFocused = false;
   bool _isClosing = false;
   bool _showStagger = false;
+  int _searchSeq = 0;
 
   @override
   void initState() {
@@ -144,6 +145,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
     _debounce?.cancel();
     final q = value.trim();
     if (q.isEmpty) {
+      _searchSeq++;
       setState(() {
         _results = const <MediaItem>[];
         _searching = false;
@@ -159,6 +161,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
   Future<void> _runSearch(String query) async {
     final trimmed = query.trim();
     if (trimmed.isEmpty) return;
+    final seq = ++_searchSeq;
     setState(() {
       _searching = true;
       _hasSearched = true;
@@ -173,13 +176,13 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
       final items = await ref
           .read(catalogueRepositoryProvider)
           .searchAllProviders(trimmed);
-      if (!mounted) return;
+      if (!mounted || seq != _searchSeq) return;
       setState(() {
         _results = items;
         _searching = false;
       });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || seq != _searchSeq) return;
       setState(() {
         _results = const <MediaItem>[];
         _searching = false;

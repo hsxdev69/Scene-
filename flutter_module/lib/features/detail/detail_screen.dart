@@ -298,7 +298,7 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
                   ),
                 ),
 
-                // Overlapping VHS Cover + Title + Play block
+                // Overlapping Editorial Poster + Title block (Apple TV x MUBI)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(
                     SceneDimens.screenPadding,
@@ -309,17 +309,15 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
-                      Transform.rotate(
-                        angle: -0.052, // -3° VHS sleeve tilt
-                        child: Container(
-                          width: 112,
-                          height: 164,
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(10),
-                            boxShadow: const [SceneDimens.warmShadow],
-                          ),
-                          child: ScenePoster(item: item, borderRadius: 10),
+                      Container(
+                        width: 116,
+                        height: 170,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: p.hairline, width: 1),
+                          boxShadow: const [SceneDimens.warmShadow],
                         ),
+                        child: ScenePoster(item: item, borderRadius: 13),
                       ),
                       const SizedBox(width: 16),
                       Expanded(
@@ -342,44 +340,65 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
                               ),
                             ],
                             if (item.score != null && item.score! > 0 ||
-                                detail?.contentRating != null) ...[
-                              const SizedBox(height: 6),
-                              Row(
+                                (detail?.contentRating != null &&
+                                    detail!.contentRating!.isNotEmpty)) ...[
+                              const SizedBox(height: 8),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 6,
+                                crossAxisAlignment: WrapCrossAlignment.center,
                                 children: [
-                                  if (item.score != null && item.score! > 0) ...[
-                                    Icon(
-                                      Icons.star_rounded,
-                                      color: p.cinemaRed,
-                                      size: 16,
-                                    ),
-                                    const SizedBox(width: 3),
-                                    Text(
-                                      item.score!.toStringAsFixed(1),
-                                      style: TextStyle(
-                                        color: p.ink,
-                                        fontWeight: FontWeight.w700,
-                                        fontSize: 13,
+                                  if (item.score != null && item.score! > 0)
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 3,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: p.cinemaRed.withValues(alpha: 0.14),
+                                        borderRadius: BorderRadius.circular(999),
+                                        border: Border.all(
+                                          color: p.cinemaRed.withValues(alpha: 0.4),
+                                        ),
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(
+                                            Icons.star_rounded,
+                                            color: p.cinemaRed,
+                                            size: 14,
+                                          ),
+                                          const SizedBox(width: 3),
+                                          Text(
+                                            item.score!.toStringAsFixed(1),
+                                            style: TextStyle(
+                                              color: p.ink,
+                                              fontWeight: FontWeight.w700,
+                                              fontSize: 12,
+                                            ),
+                                          ),
+                                        ],
                                       ),
                                     ),
-                                    const SizedBox(width: 8),
-                                  ],
                                   if (detail?.contentRating != null &&
                                       detail!.contentRating!.isNotEmpty)
                                     Container(
                                       padding: const EdgeInsets.symmetric(
-                                        horizontal: 7,
-                                        vertical: 2,
+                                        horizontal: 8,
+                                        vertical: 3,
                                       ),
                                       decoration: BoxDecoration(
+                                        color: p.paperGlass,
                                         border: Border.all(color: p.hairline),
-                                        borderRadius: BorderRadius.circular(4),
+                                        borderRadius: BorderRadius.circular(6),
                                       ),
                                       child: Text(
                                         detail.contentRating!,
                                         style: TextStyle(
                                           color: p.inkMuted,
                                           fontSize: 11,
-                                          fontWeight: FontWeight.w600,
+                                          fontWeight: FontWeight.w700,
                                         ),
                                       ),
                                     ),
@@ -507,8 +526,8 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
                             height: 44,
                             decoration: BoxDecoration(
                               color: inList
-                                  ? p.cinemaRed.withValues(alpha: 0.12)
-                                  : p.paperRaised,
+                                  ? p.cinemaRed.withValues(alpha: 0.14)
+                                  : p.paperGlass,
                               shape: BoxShape.circle,
                               border: Border.all(
                                 color: inList ? p.cinemaRed : p.hairline,
@@ -1047,13 +1066,11 @@ class _LabeledCircleBtn extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.onTap,
-    this.active = false,
   });
 
   final IconData icon;
   final String label;
   final VoidCallback onTap;
-  final bool active;
 
   @override
   Widget build(BuildContext context) {
@@ -1066,11 +1083,11 @@ class _LabeledCircleBtn extends StatelessWidget {
             width: 48,
             height: 48,
             decoration: BoxDecoration(
-              color: p.paperRaised,
+              color: p.paperGlass,
               shape: BoxShape.circle,
-              border: Border.all(color: active ? p.cinemaRed : p.hairline),
+              border: Border.all(color: p.hairline),
             ),
-            child: Icon(icon, color: active ? p.cinemaRed : p.ink, size: 22),
+            child: Icon(icon, color: p.ink, size: 22),
           ),
           const SizedBox(height: 4),
           Text(

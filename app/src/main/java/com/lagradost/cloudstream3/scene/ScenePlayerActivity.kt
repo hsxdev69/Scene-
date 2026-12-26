@@ -72,6 +72,7 @@ import com.lagradost.cloudstream3.utils.Qualities
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
@@ -392,6 +393,10 @@ class ScenePlayerActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         uiHandler.removeCallbacksAndMessages(null)
+        activityScope.cancel()
+        if (!isChangingConfigurations && cacheKey.isNotBlank()) {
+            SceneSourceCache.bundles.remove(cacheKey)
+        }
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         super.onDestroy()
     }

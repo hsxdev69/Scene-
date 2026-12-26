@@ -73,7 +73,7 @@ class DownloadsNotifier extends StateNotifier<List<DownloadRecord>> {
   Future<void> refresh() async {
     try {
       final raw = await _ch.invokeMethod<List<dynamic>>('listDownloads');
-      if (raw == null) return;
+      if (raw == null || !mounted) return;
       state = raw
           .whereType<Map<Object?, Object?>>()
           .map(DownloadRecord.fromMap)
@@ -81,7 +81,7 @@ class DownloadsNotifier extends StateNotifier<List<DownloadRecord>> {
     } catch (_) {}
   }
 
-  Future<void> startDownload({
+  Future<String?> startDownload({
     required String mediaId,
     String? episodeId,
     required String title,
@@ -97,7 +97,12 @@ class DownloadsNotifier extends StateNotifier<List<DownloadRecord>> {
         'posterUrl': posterUrl,
       });
       await refresh();
-    } catch (_) {}
+      return null;
+    } on PlatformException catch (e) {
+      return e.message ?? 'Could not start download';
+    } catch (e) {
+      return e.toString();
+    }
   }
 
   Future<void> pause(String id) async {
@@ -128,10 +133,15 @@ class DownloadsNotifier extends StateNotifier<List<DownloadRecord>> {
     } catch (_) {}
   }
 
-  Future<void> playOffline(String id) async {
+  Future<String?> playOffline(String id) async {
     try {
       await _ch.invokeMethod('playOffline', {'id': id});
-    } catch (_) {}
+      return null;
+    } on PlatformException catch (e) {
+      return e.message ?? 'Unable to play downloaded file';
+    } catch (e) {
+      return e.toString();
+    }
   }
 }
 

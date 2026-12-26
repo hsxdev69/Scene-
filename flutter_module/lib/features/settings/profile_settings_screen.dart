@@ -20,57 +20,62 @@ class ProfileSettingsScreen extends ConsumerWidget {
     final emailCtrl = TextEditingController(text: profile.email);
     final scene = context.scene;
 
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: scene.paperRaised,
-        title: Text(
-          'Edit Profile',
-          style: TextStyle(fontFamily: 'serif', color: scene.ink),
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            TextField(
-              controller: nameCtrl,
-              style: TextStyle(color: scene.ink),
-              decoration: InputDecoration(
-                labelText: 'Name',
-                labelStyle: TextStyle(color: scene.inkMuted),
+    try {
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: scene.paperRaised,
+          title: Text(
+            'Edit Profile',
+            style: TextStyle(fontFamily: 'serif', color: scene.ink),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              TextField(
+                controller: nameCtrl,
+                style: TextStyle(color: scene.ink),
+                decoration: InputDecoration(
+                  labelText: 'Name',
+                  labelStyle: TextStyle(color: scene.inkMuted),
+                ),
               ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: emailCtrl,
+                style: TextStyle(color: scene.ink),
+                decoration: InputDecoration(
+                  labelText: 'Email',
+                  labelStyle: TextStyle(color: scene.inkMuted),
+                ),
+              ),
+            ],
+          ),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: Text('Cancel', style: TextStyle(color: scene.inkMuted)),
             ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: emailCtrl,
-              style: TextStyle(color: scene.ink),
-              decoration: InputDecoration(
-                labelText: 'Email',
-                labelStyle: TextStyle(color: scene.inkMuted),
-              ),
+            TextButton(
+              onPressed: () {
+                final nextName = nameCtrl.text.trim();
+                final nextEmail = emailCtrl.text.trim();
+                ref.read(userProfileProvider.notifier).state = UserProfile(
+                  name: nextName.isNotEmpty ? nextName : profile.name,
+                  email: nextEmail.isNotEmpty ? nextEmail : profile.email,
+                  isGuest: false,
+                );
+                Navigator.of(ctx).pop();
+              },
+              child: Text('Save', style: TextStyle(color: scene.cinemaRed)),
             ),
           ],
         ),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: Text('Cancel', style: TextStyle(color: scene.inkMuted)),
-          ),
-          TextButton(
-            onPressed: () {
-              final nextName = nameCtrl.text.trim();
-              final nextEmail = emailCtrl.text.trim();
-              ref.read(userProfileProvider.notifier).state = UserProfile(
-                name: nextName.isNotEmpty ? nextName : profile.name,
-                email: nextEmail.isNotEmpty ? nextEmail : profile.email,
-                isGuest: false,
-              );
-              Navigator.of(ctx).pop();
-            },
-            child: Text('Save', style: TextStyle(color: scene.cinemaRed)),
-          ),
-        ],
-      ),
-    );
+      );
+    } finally {
+      nameCtrl.dispose();
+      emailCtrl.dispose();
+    }
   }
 
   Future<void> _pickAvatar(BuildContext context, WidgetRef ref) async {

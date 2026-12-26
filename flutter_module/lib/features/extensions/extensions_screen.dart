@@ -83,66 +83,77 @@ class _ExtensionsScreenState extends ConsumerState<ExtensionsScreen> {
   Future<void> _showAddRepoDialog() async {
     final urlCtrl = TextEditingController();
     final nameCtrl = TextEditingController();
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: SceneColors.surface,
-        title: const Text(
-          'Add Repository',
-          style: TextStyle(color: SceneColors.cream),
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: nameCtrl,
-              style: const TextStyle(color: SceneColors.cream),
-              decoration: const InputDecoration(
-                labelText: 'Name (optional)',
-                labelStyle: TextStyle(color: SceneColors.creamMuted),
+    final scene = context.scene;
+    String url = '';
+    String name = '';
+    bool? confirmed;
+    try {
+      confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: scene.paperRaised,
+          title: Text(
+            'Add Repository',
+            style: TextStyle(color: scene.ink),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: nameCtrl,
+                style: TextStyle(color: scene.ink),
+                decoration: InputDecoration(
+                  labelText: 'Name (optional)',
+                  labelStyle: TextStyle(color: scene.inkMuted),
+                ),
               ),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: urlCtrl,
-              style: const TextStyle(color: SceneColors.cream),
-              decoration: const InputDecoration(
-                labelText: 'Repository URL (repo.json)',
-                labelStyle: TextStyle(color: SceneColors.creamMuted),
+              const SizedBox(height: 12),
+              TextField(
+                controller: urlCtrl,
+                style: TextStyle(color: scene.ink),
+                decoration: InputDecoration(
+                  labelText: 'Repository URL (repo.json)',
+                  labelStyle: TextStyle(color: scene.inkMuted),
+                ),
               ),
+              const SizedBox(height: 12),
+              Text(
+                'Only install extensions from repositories you trust.',
+                style: TextStyle(color: scene.inkMuted, fontSize: 12),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: Text('Cancel', style: TextStyle(color: scene.inkMuted)),
             ),
-            const SizedBox(height: 12),
-            const Text(
-              'Only install extensions from repositories you trust.',
-              style: TextStyle(color: SceneColors.creamMuted, fontSize: 12),
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: Text(
+                'Add',
+                style: TextStyle(color: scene.cinemaRed),
+              ),
             ),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text(
-              'Add',
-              style: TextStyle(color: SceneColors.butter),
-            ),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || urlCtrl.text.trim().isEmpty) return;
+      );
+      url = urlCtrl.text.trim();
+      name = nameCtrl.text.trim();
+    } finally {
+      urlCtrl.dispose();
+      nameCtrl.dispose();
+    }
+    if (confirmed != true || url.isEmpty) return;
 
     setState(() => _loading = true);
     try {
       final repos = await ref.read(sceneBridgeClientProvider).addRepository(
-            urlCtrl.text.trim(),
-            name: nameCtrl.text.trim().isEmpty ? null : nameCtrl.text.trim(),
+            url,
+            name: name.isEmpty ? null : name,
           );
       if (!mounted) return;
-      _selectedRepoUrl = urlCtrl.text.trim();
+      _selectedRepoUrl = url;
       setState(() => _repos = repos);
       await _selectRepo(_selectedRepoUrl!);
     } on BridgeError catch (e) {
